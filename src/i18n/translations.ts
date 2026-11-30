@@ -76,6 +76,10 @@ export interface Translations {
     viewStation: string;
     moreFilters: string;
     currentLocation: string;
+    filterFreeOnly: string;
+    filterPaidOnly: string;
+    filterAllPrices: string;
+    directions: string;
   };
   station: {
     liveTelemetryTitle: string;
@@ -122,8 +126,10 @@ export interface Translations {
     optionalPassTitle: string;
     optionalPassDesc: string;
     paymentMethodTitle: string;
+    upiGeneric: string;
     upiGpay: string;
     upiPhonepe: string;
+    upiPaytm: string;
     savedCard: string;
     fleetCompanyBilling: string;
     fleetInstantNote: string;
@@ -161,6 +167,9 @@ export interface Translations {
     heatAdjustedEstLabel: string;
     confidenceLabel: string;
     stopCharging: string;
+    pauseCharging: string;
+    resumeCharging: string;
+    pausedStatus: string;
     stopConfirmTitle: string;
     stopConfirmBody: string;
     keepCharging: string;
@@ -214,6 +223,7 @@ export interface Translations {
     helpLabel: string;
     paymentHistoryLabel: string;
     privacyLabel: string;
+    aboutLabel: string;
     logoutLabel: string;
     editProfile: string;
     languageLabel: string;
@@ -235,6 +245,7 @@ export interface Translations {
   onboarding: {
     welcomeTitle: string;
     welcomeSub: string;
+    welcomeFooter: string;
     chooseLanguage: string;
     whoAreYou: string;
     personalOption: string;
@@ -243,6 +254,10 @@ export interface Translations {
     fleetOptionSub: string;
     selectVehicle: string;
     exploreAsGuest: string;
+    continueWithGoogle: string;
+    googleConfigMissingTitle: string;
+    googleConfigMissingBody: string;
+    useDemoGoogleBtn: string;
     continueWithGmail: string;
     gmailTab: string;
     phoneTab: string;
@@ -315,7 +330,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       signIn: 'Demo Sign In',
     },
     explore: {
-      greetingPersonal: 'Namaste, Jaipur',
+      greetingPersonal: 'Namaste, Jaipur!',
       greetingFleet: 'Fleet Mode • Quick Charge',
       searchPlaceholder: 'Search Jaipur chargers',
       mapView: 'Map',
@@ -349,9 +364,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resetAndShowAll: 'Show all Jaipur hubs',
       basementWarningShort: 'Basement parking • Offline backup ready',
       reliability: 'Uptime',
-      viewStation: 'View Station',
+      viewStation: 'View Details',
       moreFilters: 'More Filters',
       currentLocation: 'C-Scheme, Jaipur',
+      filterFreeOnly: 'Free Chargers',
+      filterPaidOnly: 'Paid Chargers',
+      filterAllPrices: 'All',
+      directions: 'Directions',
     },
     station: {
       liveTelemetryTitle: 'Live Verified Charger Status',
@@ -399,8 +418,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       optionalPassTitle: 'Add optional EVPluginPass (₹499/month)',
       optionalPassDesc: 'Unchecked by default. Save 10% after 8+ monthly charges. Skip anytime.',
       paymentMethodTitle: 'Select Payment Method',
-      upiGpay: 'UPI • Google Pay (Instant, ₹0 fee)',
-      upiPhonepe: 'UPI • PhonePe / BHIM',
+      upiGeneric: 'UPI (Any UPI ID / App)',
+      upiGpay: 'Google Pay (UPI)',
+      upiPhonepe: 'PhonePe (UPI)',
+      upiPaytm: 'Paytm (UPI)',
       savedCard: 'Saved RuPay / Visa Card (•• 4821)',
       fleetCompanyBilling: 'Company Fleet Account (Direct Bill)',
       fleetInstantNote: 'Zero personal UPI needed — billed directly to your fleet company.',
@@ -439,6 +460,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       heatAdjustedEstLabel: 'Heat-Adjusted Est.',
       confidenceLabel: 'Confidence',
       stopCharging: 'Stop Charging',
+      pauseCharging: 'Pause Charging',
+      resumeCharging: 'Resume Charging',
+      pausedStatus: 'Charging Paused',
       stopConfirmTitle: 'Stop charging now?',
       stopConfirmBody: 'You will only be billed for the exact energy delivered so far.',
       keepCharging: 'Continue Charging',
@@ -491,14 +515,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       vehicleLabel: 'Vehicle',
       helpLabel: 'Help',
       paymentHistoryLabel: 'Payment history',
-      privacyLabel: 'Privacy',
+      privacyLabel: 'Privacy Policy',
+      aboutLabel: 'About EVPluginJaipur',
       logoutLabel: 'Logout',
       editProfile: 'Edit Details',
-      languageLabel: 'App Language (भाषा)',
-      accountModeLabel: 'Driver Mode',
+      languageLabel: 'Language Preferences',
+      accountModeLabel: 'Fleet Driver Mode',
       personalDesc: 'B2C: UPI / Card pay-per-session',
       fleetDesc: 'B2B2C: Company billing & Hindi-first shortcuts',
-      myVehicle: 'My Electric Vehicle',
+      myVehicle: 'My Vehicles',
       paymentMethods: 'Payment Methods',
       savedStations: 'Saved Jaipur Stations',
       notifications: 'Alerts & Notifications',
@@ -511,17 +536,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       signOut: 'Switch to Guest',
     },
     onboarding: {
-      welcomeTitle: 'Simple, honest EV charging across Jaipur.',
-      welcomeSub: 'Verified bay status, heat-aware time estimates, and direct UPI — no forced ₹1,000 wallet preload.',
+      welcomeTitle: 'Power Your Journey, Jaipur.',
+      welcomeSub: 'Find, book and charge your EV with confidence.',
+      welcomeFooter: 'Smart Charging. Greener Jaipur.',
       chooseLanguage: 'Choose your preferred language',
       whoAreYou: 'How do you drive in Jaipur?',
       personalOption: 'Personal EV Owner',
       personalOptionSub: 'Daily commute, family trips, pay-per-session UPI',
       fleetOption: 'Commercial Fleet / Cab Driver',
       fleetOptionSub: 'Company billing, simple Hindi steps, fast repeat hubs',
-      selectVehicle: 'Select your EV (for accurate plug & heat estimates)',
+      selectVehicle: 'Select your EV (optional)',
       exploreAsGuest: 'Continue as Guest',
-      continueWithGmail: 'Sign in with Gmail',
+      continueWithGoogle: 'Continue with Google',
+      googleConfigMissingTitle: 'Google OAuth Not Configured',
+      googleConfigMissingBody:
+        'Live Google Sign-In requires a configured Google OAuth Client ID (VITE_GOOGLE_CLIENT_ID) and backend session verifier. You can explore as Guest or test with a clearly labelled Demo Google account below.',
+      useDemoGoogleBtn: 'Sign in with Demo Google Account',
+      continueWithGmail: 'Continue with Google',
       gmailTab: 'Gmail',
       phoneTab: 'Phone OTP',
       gmailLabel: 'Gmail Address',
@@ -725,7 +756,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       signIn: 'डेमो लॉगिन',
     },
     explore: {
-      greetingPersonal: 'नमस्ते, जयपुर',
+      greetingPersonal: 'नमस्ते, जयपुर!',
       greetingFleet: 'फ्लीट मोड • तेज़ चार्जिंग',
       searchPlaceholder: 'जयपुर चार्जर खोजें',
       mapView: 'मैप',
@@ -756,9 +787,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resetAndShowAll: 'सभी जयपुर स्टेशन दिखाएं',
       basementWarningShort: 'बेसमेंट पार्किंग • ऑफलाइन मदद तैयार',
       reliability: 'भरोसा स्कोर',
-      viewStation: 'स्टेशन देखें',
+      viewStation: 'पूरी जानकारी',
       moreFilters: 'और फ़िल्टर',
       currentLocation: 'सी-स्कीम, जयपुर',
+      filterFreeOnly: 'मुफ़्त चार्जर',
+      filterPaidOnly: 'पेड चार्जर',
+      filterAllPrices: 'सभी',
+      directions: 'रास्ता देखें',
     },
     station: {
       liveTelemetryTitle: 'लाइव जांची गई चार्जर स्थिति',
@@ -806,8 +841,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       optionalPassTitle: 'वैकल्पिक EVPluginPass जोड़ें (₹499/माह)',
       optionalPassDesc: 'यह पहले से चुना हुआ नहीं है। महीने में 8+ बार चार्ज करने पर 10% बचत।',
       paymentMethodTitle: 'भुगतान का तरीका चुनें',
-      upiGpay: 'UPI • गूगल पे (तुरंत, ₹0 शुल्क)',
-      upiPhonepe: 'UPI • फोनपे / भीम',
+      upiGeneric: 'UPI (कोई भी UPI ऐप)',
+      upiGpay: 'गूगल पे (UPI)',
+      upiPhonepe: 'फोनपे (UPI)',
+      upiPaytm: 'पेटीएम (UPI)',
       savedCard: 'सेव किया हुआ कार्ड (•• 4821)',
       fleetCompanyBilling: 'कंपनी फ्लीट खाता (सीधा बिल)',
       fleetInstantNote: 'निजी UPI की ज़रूरत नहीं — बिल सीधे आपकी कंपनी के खाते में जाएगा।',
@@ -846,6 +883,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       heatAdjustedEstLabel: 'गर्मी अनुसार समय',
       confidenceLabel: 'सटीकता स्तर',
       stopCharging: 'चार्जिंग रोकें',
+      pauseCharging: 'चार्जिंग पॉज़ करें',
+      resumeCharging: 'चार्जिंग फिर शुरू करें',
+      pausedStatus: 'चार्जिंग रुकी हुई है',
       stopConfirmTitle: 'क्या आप चार्जिंग रोकना चाहते हैं?',
       stopConfirmBody: 'आपसे केवल अब तक मिली बिजली का ही बिल लिया जाएगा।',
       keepCharging: 'चार्जिंग जारी रखें',
@@ -898,14 +938,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       vehicleLabel: 'वाहन',
       helpLabel: 'मदद',
       paymentHistoryLabel: 'भुगतान इतिहास',
-      privacyLabel: 'गोपनीयता',
+      privacyLabel: 'गोपनीयता नीति',
+      aboutLabel: 'EVPluginJaipur के बारे में',
       logoutLabel: 'लॉगआउट',
       editProfile: 'जानकारी बदलें',
-      languageLabel: 'ऐप की भाषा (Language)',
-      accountModeLabel: 'ड्राइवर मोड',
+      languageLabel: 'भाषा प्राथमिकता',
+      accountModeLabel: 'फ्लीट ड्राइवर मोड',
       personalDesc: 'निजी: सीधा UPI या कार्ड भुगतान',
       fleetDesc: 'फ्लीट: कंपनी बिलिंग और आसान हिंदी विकल्प',
-      myVehicle: 'मेरी इलेक्ट्रिक गाड़ी',
+      myVehicle: 'मेरी गाड़ियाँ',
       paymentMethods: 'भुगतान के तरीके',
       savedStations: 'सेव किए गए स्टेशन',
       notifications: 'सूचनाएं और अलर्ट',
@@ -918,17 +959,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       signOut: 'मेहमान मोड में जाएं',
     },
     onboarding: {
-      welcomeTitle: 'जयपुर में आसान और भरोसेमंद EV चार्जिंग।',
-      welcomeSub: 'सही खाली बे की जानकारी, गर्मी के अनुसार समय, और सीधा UPI — बिना ₹1,000 वॉलेट शर्त के।',
+      welcomeTitle: 'अपनी यात्रा को ऊर्जा दें, जयपुर।',
+      welcomeSub: 'भरोसे के साथ अपना EV चार्जर खोजें, बुक करें और चार्ज करें।',
+      welcomeFooter: 'स्मार्ट चार्जिंग। हरित जयपुर।',
       chooseLanguage: 'अपनी भाषा चुनें',
       whoAreYou: 'आप जयपुर में गाड़ी कैसे चलाते हैं?',
       personalOption: 'निजी EV मालिक',
       personalOptionSub: 'रोज़ाना सफ़र, परिवार के साथ घूमना, सीधा UPI भुगतान',
       fleetOption: 'कमर्शियल फ्लीट / कैब ड्राइवर',
       fleetOptionSub: 'कंपनी बिलिंग, आसान हिंदी निर्देश, तेज़ हब',
-      selectVehicle: 'अपनी EV चुनें (सही प्लग और समय के लिए)',
+      selectVehicle: 'अपनी EV चुनें (वैकल्पिक)',
       exploreAsGuest: 'मेहमान के रूप में जारी रखें',
-      continueWithGmail: 'Gmail से लॉगिन करें',
+      continueWithGoogle: 'Google से जारी रखें',
+      googleConfigMissingTitle: 'Google OAuth कॉन्फ़िगर नहीं है',
+      googleConfigMissingBody:
+        'लाइव Google लॉगिन के लिए Google Cloud OAuth Client ID (VITE_GOOGLE_CLIENT_ID) आवश्यक है। आप मेहमान के रूप में आगे बढ़ सकते हैं या नीचे डेमो Google खाते से टेस्ट कर सकते हैं।',
+      useDemoGoogleBtn: 'डेमो Google खाते से लॉगिन करें',
+      continueWithGmail: 'Google से जारी रखें',
       gmailTab: 'Gmail',
       phoneTab: 'फ़ोन OTP',
       gmailLabel: 'Gmail पता',

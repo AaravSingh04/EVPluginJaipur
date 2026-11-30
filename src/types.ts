@@ -68,10 +68,12 @@ export interface Vehicle {
   id: string;
   name: string;
   brand: string;
+  model: string;
   connector: ConnectorType;
   batteryCapacityKwh: number;
   maxDcKw: number;
   isFleetModel?: boolean;
+  isCustom?: boolean;
 }
 
 export interface Booking {
@@ -82,8 +84,12 @@ export interface Booking {
   bayId: string;
   bayLabel: string;
   connector: ConnectorType;
+  powerKw: number;
+  pricePerKwh: number;
+  estimatedCostInr: number;
   status: 'active' | 'upcoming' | 'completed' | 'cancelled' | 'expired';
   createdAt: string;
+  scheduledSlotLabel?: string;
   expiresAtTimestamp: number;
   holdMinutes: number;
   holdFeeInr: number;
@@ -114,7 +120,7 @@ export interface ActiveSession {
   elapsedSeconds: number;
   normalEstTotalMin: number;
   heatAdjustedEstTotalMin: number;
-  status: 'charging' | 'interrupted' | 'completed';
+  status: 'charging' | 'paused' | 'interrupted' | 'completed';
   startedAt: string;
   lastUpdatedAt: string;
   transactionId: string;
@@ -159,21 +165,23 @@ export interface AppNotification {
 
 export interface UserProfile {
   isAuthenticated: boolean;
-  authProvider: 'gmail' | 'phone' | 'guest';
+  authProvider: 'google_demo' | 'phone' | 'guest';
   name: string;
   email: string;
   phone: string;
   mode: UserMode;
   fleetCompanyName: string;
   fleetDriverId: string;
-  selectedVehicleId: string;
-  preferredPayment: 'upi_gpay' | 'upi_phonepe' | 'saved_card' | 'fleet_billing';
+  selectedVehicleId: string | null;
+  preferredPayment: 'upi_generic' | 'upi_gpay' | 'upi_phonepe' | 'upi_paytm' | 'saved_card' | 'fleet_billing';
   savedStationIds: string[];
 }
 
 export interface StationFilters {
   maxDistanceKm: number | null;
   fastOnly: boolean;
+  speedFilter: 'all' | 'fast' | 'standard';
+  priceFilter: 'all' | 'free' | 'paid';
   connector: ConnectorType | 'all';
   maxPricePerKwh: number | null;
   availableOnly: boolean;

@@ -46,16 +46,14 @@ The application addresses the core drop-off points in the legacy `11.9%` chargin
 
 | Token | Value |
 |---|---|
-| Primary Navy | `#142C40` |
-| Primary Green | `#239B68` |
-| Background | `#F5F8F6` |
-| Card Background | `#FFFFFF` |
-| Soft Mint | `#E0F3E9` |
-| Primary Text | `#182630` |
-| Secondary Text | `#718078` |
-| Border | `#E5ECE7` |
-| Warning Amber | `#E5A23B` |
-| Error Red | `#D9534F` |
+| Primary Green | `#16A36A` |
+| Light Green | `#E7F7EF` |
+| Dark Navy | `#142B3D` |
+| Background | `#F6FAF8` |
+| White | `#FFFFFF` |
+| Secondary Text | `#718096` |
+| Warning | `#F2A43A` |
+| Error | `#E65353` |
 
 ---
 

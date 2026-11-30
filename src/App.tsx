@@ -19,10 +19,10 @@ import {
   ReceiptRecord,
   UserMode,
   UserProfile,
+  Vehicle,
 } from './types';
 import {
   INITIAL_NOTIFICATIONS,
-  INITIAL_RECEIPTS,
   JAIPUR_STATIONS,
   VEHICLE_PRESETS,
 } from './data/stations';
@@ -38,8 +38,46 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { ErrorRecoveryModal } from './components/ErrorRecoveryModal';
 import { UxCaseStudyModal } from './components/UxCaseStudyModal';
 
+const STORAGE_KEY = 'evpluginjaipur_state_v2';
+
+interface PersistedState {
+  lang: Language;
+  hasOnboarded: boolean;
+  profile: UserProfile;
+  userVehicles: Vehicle[];
+  bookings: Booking[];
+  receipts: ReceiptRecord[];
+  activeSession: ActiveSession | null;
+}
+
+const DEFAULT_PROFILE: UserProfile = {
+  isAuthenticated: false,
+  authProvider: 'guest',
+  name: 'Aarav Mathur',
+  email: 'aarav.mathur@gmail.com',
+  phone: '98290 11402',
+  mode: 'personal',
+  fleetCompanyName: 'PinkCity EV Cabs',
+  fleetDriverId: 'JPR-FL-209',
+  selectedVehicleId: null,
+  preferredPayment: 'upi_gpay',
+  savedStationIds: [],
+};
+
+function loadInitialState(): Partial<PersistedState> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<PersistedState>;
+  } catch {
+    return {};
+  }
+}
+
 export function App() {
-  const [lang, setLang] = useState<Language>('en');
+  const initial = useMemo(() => loadInitialState(), []);
+
+  const [lang, setLang] = useState<Language>(initial.lang ?? 'en');
   const [activeTab, setActiveTab] = useState<NavTab>('explore');
   const [stations, setStations] = useState<ChargingStation[]>(JAIPUR_STATIONS);
   const [detailStationId, setDetailStationId] = useState<string | null>(null);
@@ -47,20 +85,11 @@ export function App() {
   const [networkMode, setNetworkMode] = useState<NetworkMode>('online');
 
   const [profile, setProfile] = useState<UserProfile>({
-    isAuthenticated: false,
-    authProvider: 'guest',
-    name: 'Aarav Mathur',
-    email: 'aarav.mathur@gmail.com',
-    phone: '98290 11402',
-    mode: 'personal',
-    fleetCompanyName: 'PinkCity EV Cabs',
-    fleetDriverId: 'JPR-FL-209',
-    selectedVehicleId: 'veh-nexon',
-    preferredPayment: 'upi_gpay',
-    savedStationIds: ['st-cscheme', 'st-vaishali'],
+    ...DEFAULT_PROFILE,
+    ...(initial.profile ?? {}),
   });
-
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(true);
+  const [userVehicles, setUserVehicles] = useState<Vehicle[]>(initial.userVehicles ?? []);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(!(initial.hasOnboarded ?? false));
   const [authPromptMode, setAuthPromptMode] = useState<{
     open: boolean;
     pendingAction?: () => void;
@@ -71,26 +100,12 @@ export function App() {
     bay: ChargingBay;
   } | null>(null);
 
-  const [bookings, setBookings] = useState<Booking[]>([
-    {
-      id: 'bk-initial-1',
-      stationId: 'st-cscheme',
-      stationNameEn: 'C-Scheme Central Plaza Hub',
-      stationNameHi: 'सी-स्कीम सेंट्रल प्लाज़ा हब',
-      bayId: 'bay-cs-1',
-      bayLabel: 'Bay A1',
-      connector: 'CCS2',
-      status: 'completed',
-      createdAt: '28 Nov 2026',
-      expiresAtTimestamp: Date.now() - 86400000,
-      holdMinutes: 15,
-      holdFeeInr: 0,
-    },
-  ]);
-
-  const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>(initial.bookings ?? []);
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(
+    initial.activeSession ?? null
+  );
   const [simSpeedFast, setSimSpeedFast] = useState<boolean>(true);
-  const [receipts, setReceipts] = useState<ReceiptRecord[]>(INITIAL_RECEIPTS);
+  const [receipts, setReceipts] = useState<ReceiptRecord[]>(initial.receipts ?? []);
   const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS);
   const [activeEdgeCase, setActiveEdgeCase] = useState<{
     type: EdgeCaseType;
@@ -102,11 +117,30 @@ export function App() {
 
   const t = TRANSLATIONS[lang];
 
+  // Persist user state across page refreshes
+  useEffect(() => {
+    try {
+      const payload: PersistedState = {
+        lang,
+        hasOnboarded: !showOnboarding,
+        profile,
+        userVehicles,
+        bookings,
+        receipts,
+        activeSession,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [lang, showOnboarding, profile, userVehicles, bookings, receipts, activeSession]);
+
   const selectedVehicle = useMemo(
-    () => VEHICLE_PRESETS.find((v) => v.id === profile.selectedVehicleId) ?? VEHICLE_PRESETS[0],
-    [profile.selectedVehicleId]
+    () => userVehicles.find((v) => v.id === profile.selectedVehicleId) ?? userVehicles[0] ?? null,
+    [userVehicles, profile.selectedVehicleId]
   );
 
+  // Live station & bay availability synchronized with active bookings and active charging session
   const liveStations = useMemo(() => {
     const activeBookingBays = new Set(
       bookings
@@ -114,7 +148,7 @@ export function App() {
         .map((b) => `${b.stationId}::${b.bayId}`)
     );
     const activeChargingKey =
-      activeSession?.status === 'charging'
+      activeSession && (activeSession.status === 'charging' || activeSession.status === 'paused')
         ? `${activeSession.stationId}::${activeSession.bayId}`
         : null;
 
@@ -162,7 +196,7 @@ export function App() {
     setTimeout(() => setToastMsg(''), 3000);
   };
 
-  // Live Charging Simulation Tick
+  // Live Charging Simulation Tick (Respects Pause State)
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'charging') return;
 
@@ -212,7 +246,8 @@ export function App() {
     setReceipts((prev) => {
       if (prev.some((r) => r.transactionId === activeSession.transactionId)) return prev;
       const energyCost = +(activeSession.energyDeliveredKwh * activeSession.tariffPerKwh).toFixed(2);
-      const gstInr = +(energyCost * activeSession.gstRate).toFixed(2);
+      const gstInr =
+        activeSession.tariffPerKwh === 0 ? 0 : +(energyCost * activeSession.gstRate).toFixed(2);
       const totalPaid = +(energyCost + activeSession.serviceFeeInr + gstInr).toFixed(2);
 
       const stationObj = stations.find((s) => s.id === activeSession.stationId);
@@ -241,7 +276,9 @@ export function App() {
         paymentMethodEn: activeSession.paymentMethodLabelEn,
         paymentMethodHi: activeSession.paymentMethodLabelHi,
         customerName: profile.isAuthenticated ? profile.name : 'Guest Driver',
-        customerEmail: profile.isAuthenticated ? profile.email || `+91 ${profile.phone}` : 'Guest session',
+        customerEmail: profile.isAuthenticated
+          ? profile.email || `+91 ${profile.phone}`
+          : 'Guest session',
         fleetCompanyName: profile.mode === 'fleet' ? profile.fleetCompanyName : undefined,
         mode: profile.mode,
         status: 'completed',
@@ -258,8 +295,13 @@ export function App() {
     setAuthPromptMode({ open: true, pendingAction: action });
   };
 
-  const handleReserveBay = (station: ChargingStation, bay: ChargingBay) => {
+  const handleReserveBay = (
+    station: ChargingStation,
+    bay: ChargingBay,
+    slotOption: { mode: 'now' | 'upcoming'; slotLabel?: string }
+  ) => {
     requireAuthThen(() => {
+      const estCost = +(bay.pricePerKwh * 20).toFixed(2);
       const newBooking: Booking = {
         id: `bk-${Date.now()}`,
         stationId: station.id,
@@ -268,8 +310,12 @@ export function App() {
         bayId: bay.id,
         bayLabel: bay.label,
         connector: bay.connector,
-        status: 'active',
-        createdAt: 'Today',
+        powerKw: bay.powerKw,
+        pricePerKwh: bay.pricePerKwh,
+        estimatedCostInr: estCost,
+        status: slotOption.mode === 'upcoming' ? 'upcoming' : 'active',
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        scheduledSlotLabel: slotOption.slotLabel,
         expiresAtTimestamp: Date.now() + 15 * 60 * 1000,
         holdMinutes: 15,
         holdFeeInr: 0,
@@ -278,9 +324,13 @@ export function App() {
       setDetailStationId(null);
       setActiveTab('bookings');
       showToast(
-        lang === 'hi'
-          ? `${bay.label} 15 मिनट के लिए मुफ़्त होल्ड किया गया।`
-          : `${bay.label} reserved free for 15 minutes.`
+        slotOption.mode === 'upcoming'
+          ? lang === 'hi'
+            ? `स्लॉट बुक हो गया: ${slotOption.slotLabel}`
+            : `Scheduled for ${slotOption.slotLabel}`
+          : lang === 'hi'
+            ? `${bay.label} 15 मिनट के लिए मुफ़्त होल्ड किया गया।`
+            : `${bay.label} reserved free for 15 minutes.`
       );
     });
   };
@@ -303,11 +353,14 @@ export function App() {
   }) => {
     if (!checkoutTarget) return;
     const { station } = checkoutTarget;
-    const ratedKw = Math.min(bay.powerKw, selectedVehicle.maxDcKw);
+    const vehicleCap = selectedVehicle?.batteryCapacityKwh ?? 40;
+    const vehicleMaxDc = selectedVehicle?.maxDcKw ?? 60;
+    const vehicleLabel = selectedVehicle?.name ?? (lang === 'hi' ? 'आपकी EV' : 'Your EV');
+    const ratedKw = Math.min(bay.powerKw, vehicleMaxDc);
     const { throttleRatio } = getHeatFactor(ambientTempC);
     const startSoc = 32;
     const targetSoc = 80;
-    const kwhNeeded = ((targetSoc - startSoc) / 100) * selectedVehicle.batteryCapacityKwh;
+    const kwhNeeded = ((targetSoc - startSoc) / 100) * vehicleCap;
     const normalEstMin = Math.max(10, Math.round((kwhNeeded / ratedKw) * 60));
     const heatAdjustedEstMin = Math.max(normalEstMin, Math.round(normalEstMin / throttleRatio));
 
@@ -318,7 +371,7 @@ export function App() {
       stationNameHi: station.nameHi,
       bayId: bay.id,
       bayLabel: bay.label,
-      vehicleName: selectedVehicle.name,
+      vehicleName: vehicleLabel,
       connector: bay.connector,
       paymentMethodLabelEn: paymentMethodEn,
       paymentMethodLabelHi: paymentMethodHi,
@@ -328,7 +381,7 @@ export function App() {
       startSocPct: startSoc,
       currentSocPct: startSoc,
       targetSocPct: targetSoc,
-      batteryCapacityKwh: selectedVehicle.batteryCapacityKwh,
+      batteryCapacityKwh: vehicleCap,
       energyDeliveredKwh: 0.1,
       ratedPowerKw: ratedKw,
       currentPowerKw: +(ratedKw * throttleRatio).toFixed(1),
@@ -355,6 +408,15 @@ export function App() {
     setCheckoutTarget(null);
     setDetailStationId(null);
     setActiveTab('charging');
+  };
+
+  const handleTogglePauseSession = () => {
+    setActiveSession((prev) => {
+      if (!prev) return null;
+      if (prev.status === 'charging') return { ...prev, status: 'paused' };
+      if (prev.status === 'paused') return { ...prev, status: 'charging' };
+      return prev;
+    });
   };
 
   const handleStopSessionConfirmed = () => {
@@ -476,8 +538,30 @@ export function App() {
       ...prev,
       mode,
       preferredPayment: mode === 'fleet' ? 'fleet_billing' : 'upi_gpay',
-      selectedVehicleId: mode === 'fleet' ? 'veh-byd-fleet' : 'veh-nexon',
     }));
+  };
+
+  const handleAddVehicle = (vehicle: Vehicle, setAsPreferred: boolean) => {
+    setUserVehicles((prev) => [...prev, vehicle]);
+    if (setAsPreferred) {
+      setProfile((prev) => ({ ...prev, selectedVehicleId: vehicle.id }));
+    }
+    showToast(lang === 'hi' ? `${vehicle.name} जोड़ा गया` : `Added ${vehicle.name}`);
+  };
+
+  const handleUpdateVehicle = (updated: Vehicle) => {
+    setUserVehicles((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+    showToast(lang === 'hi' ? 'वाहन अपडेट किया गया' : 'Vehicle updated');
+  };
+
+  const handleRemoveVehicle = (vehicleId: string) => {
+    setUserVehicles((prev) => {
+      const next = prev.filter((v) => v.id !== vehicleId);
+      if (profile.selectedVehicleId === vehicleId) {
+        setProfile((p) => ({ ...p, selectedVehicleId: next[0]?.id ?? null }));
+      }
+      return next;
+    });
   };
 
   const navItems: {
@@ -491,74 +575,108 @@ export function App() {
     { id: 'profile', label: t.nav.profile, icon: User },
   ];
 
-  return (
-    <div className="min-h-screen bg-[#E9EFEC]/60">
-      {/* Portrait-First Mobile App Shell */}
-      <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col bg-[#F5F8F6] text-[#182630] sm:border-x sm:border-[#E5ECE7]">
-        {/* Minimal Sticky Header */}
-        <header className="sticky top-0 z-30 border-b border-[#E5ECE7] bg-white/95 pt-safe backdrop-blur-sm">
-          <div className="flex h-13 items-center justify-between gap-2 px-4">
-            <button
-              type="button"
-              onClick={() => {
-                setDetailStationId(null);
-                setActiveTab('explore');
-              }}
-              className="flex min-w-0 items-center gap-2 text-left"
-            >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#142C40]">
-                <Zap className="h-4 w-4 text-[#239B68]" />
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-semibold tracking-tight text-[#142C40]">
-                  {t.appName}
-                </div>
-              </div>
-            </button>
+  const isChargingLive =
+    activeSession?.status === 'charging' || activeSession?.status === 'paused';
 
-            <div className="flex shrink-0 items-center gap-2">
-              {activeSession?.status === 'charging' && activeTab !== 'charging' && (
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F6FAF8] text-[#142B3D]">
+      {/* Minimal Responsive Header */}
+      <header className="sticky top-0 z-30 border-b border-[#E4ECE8] bg-white/95 pt-safe backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => {
+              setDetailStationId(null);
+              setActiveTab('explore');
+            }}
+            className="flex min-w-0 items-center gap-2.5 text-left"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#142B3D]">
+              <Zap className="h-4 w-4 text-[#16A36A]" />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-bold tracking-tight text-[#142B3D]">
+                {t.appName}
+              </div>
+              <div className="hidden text-[10px] font-medium text-[#718096] sm:block">
+                {t.onboarding.welcomeFooter}
+              </div>
+            </div>
+          </button>
+
+          {/* Desktop / Tablet Clean Tab Navigation */}
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id && !detailStation;
+              return (
                 <button
+                  key={item.id}
                   type="button"
                   onClick={() => {
                     setDetailStationId(null);
-                    setActiveTab('charging');
+                    setActiveTab(item.id);
                   }}
-                  className="inline-flex h-7 items-center gap-1 rounded-full bg-[#E0F3E9] px-2.5 text-[11px] font-semibold text-[#239B68] tabular-nums"
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-[#E7F7EF] text-[#16A36A]'
+                      : 'text-[#718096] hover:bg-[#F6FAF8] hover:text-[#142B3D]'
+                  }`}
                 >
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#239B68]" />
-                  <span>{Math.round(activeSession.currentSocPct)}%</span>
+                  <Icon className="h-4 w-4" strokeWidth={isActive ? 2.1 : 1.75} />
+                  <span>{item.label}</span>
+                  {item.id === 'charging' && isChargingLive && (
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#16A36A]" />
+                  )}
                 </button>
-              )}
+              );
+            })}
+          </nav>
 
-              {/* Simple Language Switcher */}
-              <div className="inline-flex rounded-xl border border-[#E5ECE7] bg-[#F5F8F6] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setLang('en')}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
-                    lang === 'en' ? 'bg-[#142C40] text-white' : 'text-[#718078]'
-                  }`}
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLang('hi')}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
-                    lang === 'hi' ? 'bg-[#142C40] text-white' : 'text-[#718078]'
-                  }`}
-                >
-                  हिंदी
-                </button>
-              </div>
+          {/* Right Utilities: Live Charging Pill + Language Switcher */}
+          <div className="flex shrink-0 items-center gap-2">
+            {isChargingLive && activeTab !== 'charging' && activeSession && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailStationId(null);
+                  setActiveTab('charging');
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#E7F7EF] px-2.5 text-[11px] font-semibold text-[#16A36A] tabular-nums"
+              >
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#16A36A]" />
+                <span>{Math.round(activeSession.currentSocPct)}%</span>
+              </button>
+            )}
+
+            <div className="inline-flex rounded-xl border border-[#E4ECE8] bg-[#F6FAF8] p-0.5">
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  lang === 'en' ? 'bg-[#142B3D] text-white' : 'text-[#718096]'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('hi')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  lang === 'hi' ? 'bg-[#142B3D] text-white' : 'text-[#718096]'
+                }`}
+              >
+                हिंदी
+              </button>
             </div>
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* Basement Offline / Weak Signal Indicator */}
-        {networkMode !== 'online' && (
-          <div className="flex items-center justify-between border-b border-[#E5A23B]/30 bg-[#E5A23B]/12 px-4 py-2 text-[11px] font-medium text-[#8A5A08]">
+      {/* Basement Offline / Weak Signal Indicator */}
+      {networkMode !== 'online' && (
+        <div className="border-b border-[#F2A43A]/35 bg-[#F2A43A]/12 px-4 py-2 text-xs font-medium text-[#8A5A08]">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
             <span className="flex items-center gap-1.5">
               <WifiOff className="h-3.5 w-3.5" />
               <span>{networkMode === 'offline' ? t.common.offlineBasement : t.common.weakSignal}</span>
@@ -571,248 +689,245 @@ export function App() {
               {lang === 'hi' ? '4G रीसेट' : 'Restore 4G'}
             </button>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Toast */}
-        {toastMsg && (
-          <div className="fixed top-16 left-1/2 z-[65] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#142C40] px-4 py-2 text-xs font-medium text-white shadow-sm">
-            {toastMsg}
-          </div>
-        )}
+      {/* Toast */}
+      {toastMsg && (
+        <div className="fixed top-16 left-1/2 z-[65] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#142B3D] px-4 py-2 text-xs font-medium text-white shadow-md">
+          {toastMsg}
+        </div>
+      )}
 
-        {/* Main Scrollable Screen Content */}
-        <main className="flex-1 px-4 pt-4 pb-24">
-          {detailStation ? (
-            <StationDetailScreen
-              station={detailStation}
-              lang={lang}
-              t={t}
-              isSaved={profile.savedStationIds.includes(detailStation.id)}
-              onToggleSave={toggleSaveStation}
-              onBack={() => setDetailStationId(null)}
-              onStartCharging={handleOpenCheckout}
-              onReserveBay={handleReserveBay}
-              onTriggerEdgeCase={(ec, st) => setActiveEdgeCase({ type: ec, station: st })}
-            />
-          ) : activeTab === 'explore' ? (
-            <ExploreScreen
-              stations={liveStations}
-              lang={lang}
-              t={t}
-              userMode={profile.mode}
-              onOpenStation={(st) => setDetailStationId(st.id)}
-            />
-          ) : activeTab === 'bookings' ? (
-            <BookingsScreen
-              bookings={bookings}
-              lang={lang}
-              t={t}
-              onCancelBooking={(id) => {
-                setBookings((prev) =>
-                  prev.map((b) => (b.id === id ? { ...b, status: 'cancelled' } : b))
-                );
-                showToast(
-                  lang === 'hi' ? 'बुकिंग ₹0 शुल्क पर रद्द।' : 'Reservation cancelled (₹0 fee).'
-                );
-              }}
-              onStartFromBooking={(bk) => {
-                const st = liveStations.find((s) => s.id === bk.stationId) ?? liveStations[0];
-                const bay = st.bays.find((b) => b.id === bk.bayId) ?? st.bays[0];
-                handleOpenCheckout(st, bay);
-              }}
-              onViewStationById={(stationId) => setDetailStationId(stationId)}
-              onOpenExplore={() => setActiveTab('explore')}
-            />
-          ) : activeTab === 'charging' ? (
-            <ChargingDashboard
-              session={activeSession}
-              receipts={receipts}
-              profile={profile}
-              lang={lang}
-              t={t}
-              simSpeedFast={simSpeedFast}
-              onToggleSimSpeed={() => setSimSpeedFast((v) => !v)}
-              onStopSessionConfirmed={handleStopSessionConfirmed}
-              onClearSession={() => setActiveSession(null)}
-              onOpenExplore={() => setActiveTab('explore')}
-              onTriggerQuickScan={handleTriggerQuickScan}
-              onTriggerEdgeCase={(ec) => setActiveEdgeCase({ type: ec })}
-            />
-          ) : (
-            <ProfileScreen
-              profile={profile}
-              vehicles={VEHICLE_PRESETS}
-              notifications={notifications}
-              receipts={receipts}
-              lang={lang}
-              networkMode={networkMode}
-              ambientTempC={ambientTempC}
-              t={t}
-              onChangeLang={setLang}
-              onChangeMode={handleModeChange}
-              onUpdateProfile={(partial) => setProfile((prev) => ({ ...prev, ...partial }))}
-              onChangeNetworkMode={setNetworkMode}
-              onChangeAmbientTemp={setAmbientTempC}
-              onMarkNotificationsRead={() =>
-                setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
-              }
-              onOpenAuthModal={() => setAuthPromptMode({ open: true })}
-              onSignOutToGuest={() =>
-                setProfile((prev) => ({
-                  ...prev,
-                  isAuthenticated: false,
-                  authProvider: 'guest',
-                }))
-              }
-              onTriggerEdgeCase={(ec) => setActiveEdgeCase({ type: ec })}
-              onOpenUxCaseStudy={() => setShowUxCaseStudy(true)}
-            />
-          )}
-        </main>
-
-        {/* Fixed 4-Item Mobile Bottom Navigation */}
-        <nav
-          className="fixed right-0 bottom-0 left-0 z-30 mx-auto max-w-[440px] border-t border-[#E5ECE7] bg-white/95 pb-safe backdrop-blur-sm"
-          aria-label="Mobile navigation"
-        >
-          <div className="grid grid-cols-4">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id && !detailStation;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setDetailStationId(null);
-                    setActiveTab(item.id);
-                  }}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors ${
-                    isActive ? 'text-[#142C40]' : 'text-[#718078]'
-                  }`}
-                >
-                  <span
-                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                      isActive ? 'bg-[#E0F3E9]' : ''
-                    }`}
-                  >
-                    <Icon
-                      className={`h-5 w-5 ${isActive ? 'text-[#239B68]' : 'text-[#718078]'}`}
-                      strokeWidth={isActive ? 2.1 : 1.75}
-                    />
-                  </span>
-                  <span>{item.label}</span>
-                  {item.id === 'charging' && activeSession?.status === 'charging' && (
-                    <span className="absolute top-2 right-5 h-2 w-2 animate-pulse rounded-full bg-[#239B68]" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        {/* Initial Onboarding */}
-        {showOnboarding && (
-          <OnboardingModal
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-24 sm:px-6 md:pb-10">
+        {detailStation ? (
+          <StationDetailScreen
+            station={detailStation}
             lang={lang}
-            onChangeLang={setLang}
-            vehicles={VEHICLE_PRESETS}
-            initialMode={profile.mode}
-            initialVehicleId={profile.selectedVehicleId}
             t={t}
-            onCompleteGuest={(mode, vehicleId) => {
+            isSaved={profile.savedStationIds.includes(detailStation.id)}
+            onToggleSave={toggleSaveStation}
+            onBack={() => setDetailStationId(null)}
+            onStartCharging={handleOpenCheckout}
+            onReserveBay={handleReserveBay}
+            onTriggerEdgeCase={(ec, st) => setActiveEdgeCase({ type: ec, station: st })}
+          />
+        ) : activeTab === 'explore' ? (
+          <ExploreScreen
+            stations={liveStations}
+            notifications={notifications}
+            lang={lang}
+            t={t}
+            userMode={profile.mode}
+            onOpenStation={(st) => setDetailStationId(st.id)}
+            onMarkNotificationsRead={() =>
+              setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+            }
+          />
+        ) : activeTab === 'bookings' ? (
+          <BookingsScreen
+            bookings={bookings}
+            lang={lang}
+            t={t}
+            onCancelBooking={(id) => {
+              setBookings((prev) =>
+                prev.map((b) => (b.id === id ? { ...b, status: 'cancelled' } : b))
+              );
+              showToast(
+                lang === 'hi' ? 'बुकिंग ₹0 शुल्क पर रद्द।' : 'Booking cancelled (₹0 fee).'
+              );
+            }}
+            onStartFromBooking={(bk) => {
+              const st = liveStations.find((s) => s.id === bk.stationId) ?? liveStations[0];
+              const bay = st.bays.find((b) => b.id === bk.bayId) ?? st.bays[0];
+              handleOpenCheckout(st, bay);
+            }}
+            onViewStationById={(stationId) => setDetailStationId(stationId)}
+            onOpenExplore={() => setActiveTab('explore')}
+          />
+        ) : activeTab === 'charging' ? (
+          <ChargingDashboard
+            session={activeSession}
+            receipts={receipts}
+            profile={profile}
+            lang={lang}
+            t={t}
+            simSpeedFast={simSpeedFast}
+            onToggleSimSpeed={() => setSimSpeedFast((v) => !v)}
+            onTogglePauseSession={handleTogglePauseSession}
+            onStopSessionConfirmed={handleStopSessionConfirmed}
+            onClearSession={() => setActiveSession(null)}
+            onOpenExplore={() => setActiveTab('explore')}
+            onTriggerQuickScan={handleTriggerQuickScan}
+            onTriggerEdgeCase={(ec) => setActiveEdgeCase({ type: ec })}
+          />
+        ) : (
+          <ProfileScreen
+            profile={profile}
+            userVehicles={userVehicles}
+            catalogVehicles={VEHICLE_PRESETS}
+            notifications={notifications}
+            receipts={receipts}
+            lang={lang}
+            networkMode={networkMode}
+            ambientTempC={ambientTempC}
+            t={t}
+            onChangeLang={setLang}
+            onChangeMode={handleModeChange}
+            onUpdateProfile={(partial) => setProfile((prev) => ({ ...prev, ...partial }))}
+            onAddVehicle={handleAddVehicle}
+            onUpdateVehicle={handleUpdateVehicle}
+            onRemoveVehicle={handleRemoveVehicle}
+            onChangeNetworkMode={setNetworkMode}
+            onChangeAmbientTemp={setAmbientTempC}
+            onMarkNotificationsRead={() =>
+              setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+            }
+            onOpenAuthModal={() => setAuthPromptMode({ open: true })}
+            onSignOutToGuest={() =>
               setProfile((prev) => ({
                 ...prev,
                 isAuthenticated: false,
                 authProvider: 'guest',
-                mode,
-                selectedVehicleId: vehicleId,
-                preferredPayment: mode === 'fleet' ? 'fleet_billing' : 'upi_gpay',
-              }));
-              setShowOnboarding(false);
-            }}
-            onCompleteAuth={({ name, email, phone, authProvider, mode, vehicleId }) => {
-              setProfile((prev) => ({
-                ...prev,
-                isAuthenticated: true,
-                authProvider,
-                name,
-                email,
-                phone,
-                mode,
-                selectedVehicleId: vehicleId,
-                preferredPayment: mode === 'fleet' ? 'fleet_billing' : 'upi_gpay',
-              }));
-              setShowOnboarding(false);
-            }}
+              }))
+            }
+            onTriggerEdgeCase={(ec) => setActiveEdgeCase({ type: ec })}
+            onOpenUxCaseStudy={() => setShowUxCaseStudy(true)}
           />
         )}
+      </main>
 
-        {/* Just-in-time Demo Sign-In */}
-        {authPromptMode.open && (
-          <OnboardingModal
-            lang={lang}
-            onChangeLang={setLang}
-            vehicles={VEHICLE_PRESETS}
-            initialMode={profile.mode}
-            initialVehicleId={profile.selectedVehicleId}
-            onlyAuthStep
-            t={t}
-            onClose={() => setAuthPromptMode({ open: false })}
-            onCompleteGuest={() => setAuthPromptMode({ open: false })}
-            onCompleteAuth={({ name, email, phone, authProvider, mode, vehicleId }) => {
-              setProfile((prev) => ({
-                ...prev,
-                isAuthenticated: true,
-                authProvider,
-                name,
-                email,
-                phone,
-                mode,
-                selectedVehicleId: vehicleId,
-              }));
-              const pending = authPromptMode.pendingAction;
-              setAuthPromptMode({ open: false });
-              if (pending) pending();
-            }}
-          />
-        )}
+      {/* Fixed Mobile Bottom Navigation */}
+      <nav
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#E4ECE8] bg-white/95 pb-safe backdrop-blur-sm md:hidden"
+        aria-label="Mobile navigation"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-4">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id && !detailStation;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setDetailStationId(null);
+                  setActiveTab(item.id);
+                }}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold transition-colors ${
+                  isActive ? 'text-[#142B3D]' : 'text-[#718096]'
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                    isActive ? 'bg-[#E7F7EF]' : ''
+                  }`}
+                >
+                  <Icon
+                    className={`h-5 w-5 ${isActive ? 'text-[#16A36A]' : 'text-[#718096]'}`}
+                    strokeWidth={isActive ? 2.1 : 1.75}
+                  />
+                </span>
+                <span>{item.label}</span>
+                {item.id === 'charging' && isChargingLive && (
+                  <span className="absolute top-2 right-5 h-2 w-2 animate-pulse rounded-full bg-[#16A36A]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
-        {/* Direct QR Scanner & Clean Checkout */}
-        {checkoutTarget && (
-          <CheckoutFlowModal
-            station={checkoutTarget.station}
-            initialBay={checkoutTarget.bay}
-            vehicle={selectedVehicle}
-            profile={profile}
-            userMode={profile.mode}
-            networkMode={networkMode}
-            lang={lang}
-            t={t}
-            onClose={() => setCheckoutTarget(null)}
-            onConfirmStart={handleConfirmStartCharging}
-            onTriggerEdgeCase={(ec, st) => setActiveEdgeCase({ type: ec, station: st })}
-            onSwitchNetworkOnline={() => setNetworkMode('online')}
-          />
-        )}
+      {/* Welcome Screen (No Mandatory Vehicle Selection) */}
+      {showOnboarding && (
+        <OnboardingModal
+          lang={lang}
+          onChangeLang={setLang}
+          initialMode={profile.mode}
+          t={t}
+          onCompleteGuest={() => {
+            setProfile((prev) => ({
+              ...prev,
+              isAuthenticated: false,
+              authProvider: 'guest',
+            }));
+            setShowOnboarding(false);
+          }}
+          onCompleteAuth={({ name, email, phone, authProvider }) => {
+            setProfile((prev) => ({
+              ...prev,
+              isAuthenticated: true,
+              authProvider,
+              name,
+              email,
+              phone,
+            }));
+            setShowOnboarding(false);
+          }}
+        />
+      )}
 
-        {/* Guided Edge-Case Recovery */}
-        {activeEdgeCase && (
-          <ErrorRecoveryModal
-            edgeCase={activeEdgeCase.type}
-            lang={lang}
-            t={t}
-            onClose={() => setActiveEdgeCase(null)}
-            onPrimaryAction={handleEdgeCasePrimary}
-            onSecondaryAction={handleEdgeCaseSecondary}
-          />
-        )}
+      {/* Just-in-time Sign-In */}
+      {authPromptMode.open && (
+        <OnboardingModal
+          lang={lang}
+          onChangeLang={setLang}
+          initialMode={profile.mode}
+          onlyAuthStep
+          t={t}
+          onClose={() => setAuthPromptMode({ open: false })}
+          onCompleteGuest={() => setAuthPromptMode({ open: false })}
+          onCompleteAuth={({ name, email, phone, authProvider }) => {
+            setProfile((prev) => ({
+              ...prev,
+              isAuthenticated: true,
+              authProvider,
+              name,
+              email,
+              phone,
+            }));
+            const pending = authPromptMode.pendingAction;
+            setAuthPromptMode({ open: false });
+            if (pending) pending();
+          }}
+        />
+      )}
 
-        {/* UX Strategy & Architecture Report */}
-        {showUxCaseStudy && (
-          <UxCaseStudyModal lang={lang} onClose={() => setShowUxCaseStudy(false)} />
-        )}
-      </div>
+      {/* Direct QR Scanner & Demo Payment Flow */}
+      {checkoutTarget && (
+        <CheckoutFlowModal
+          station={checkoutTarget.station}
+          initialBay={checkoutTarget.bay}
+          vehicle={selectedVehicle}
+          profile={profile}
+          userMode={profile.mode}
+          networkMode={networkMode}
+          lang={lang}
+          t={t}
+          onClose={() => setCheckoutTarget(null)}
+          onConfirmStart={handleConfirmStartCharging}
+          onTriggerEdgeCase={(ec, st) => setActiveEdgeCase({ type: ec, station: st })}
+          onSwitchNetworkOnline={() => setNetworkMode('online')}
+        />
+      )}
+
+      {/* Guided Edge-Case Recovery */}
+      {activeEdgeCase && (
+        <ErrorRecoveryModal
+          edgeCase={activeEdgeCase.type}
+          lang={lang}
+          t={t}
+          onClose={() => setActiveEdgeCase(null)}
+          onPrimaryAction={handleEdgeCasePrimary}
+          onSecondaryAction={handleEdgeCaseSecondary}
+        />
+      )}
+
+      {/* UX Strategy & Architecture Report */}
+      {showUxCaseStudy && (
+        <UxCaseStudyModal lang={lang} onClose={() => setShowUxCaseStudy(false)} />
+      )}
     </div>
   );
 }

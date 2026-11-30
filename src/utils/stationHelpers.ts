@@ -23,31 +23,31 @@ export function getStatusColor(status: StationStatus): {
   switch (status) {
     case 'verified_available':
       return {
-        bg: 'bg-[#239B68]/10',
-        text: 'text-[#239B68]',
-        dot: 'bg-[#239B68]',
-        border: 'border-[#239B68]/30',
+        bg: 'bg-[#E7F7EF]',
+        text: 'text-[#16A36A]',
+        dot: 'bg-[#16A36A]',
+        border: 'border-[#16A36A]/30',
       };
     case 'limited_predicted':
       return {
-        bg: 'bg-[#E5A23B]/12',
+        bg: 'bg-[#F2A43A]/15',
         text: 'text-[#A66E12]',
-        dot: 'bg-[#E5A23B]',
-        border: 'border-[#E5A23B]/35',
+        dot: 'bg-[#F2A43A]',
+        border: 'border-[#F2A43A]/35',
       };
     case 'occupied':
       return {
-        bg: 'bg-[#D9534F]/10',
-        text: 'text-[#B83B37]',
-        dot: 'bg-[#D9534F]',
-        border: 'border-[#D9534F]/30',
+        bg: 'bg-[#E65353]/12',
+        text: 'text-[#C63636]',
+        dot: 'bg-[#E65353]',
+        border: 'border-[#E65353]/30',
       };
     case 'offline':
       return {
-        bg: 'bg-[#E9EEEB]',
-        text: 'text-[#738079]',
-        dot: 'bg-[#738079]',
-        border: 'border-[#738079]/25',
+        bg: 'bg-[#E4ECE8]',
+        text: 'text-[#718096]',
+        dot: 'bg-[#718096]',
+        border: 'border-[#718096]/25',
       };
   }
 }

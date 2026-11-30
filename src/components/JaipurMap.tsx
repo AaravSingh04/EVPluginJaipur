@@ -25,53 +25,56 @@ export const JaipurMap: React.FC<JaipurMapProps> = ({
     switch (station.status) {
       case 'verified_available':
         return {
-          bg: '#239B68',
-          ring: 'rgba(35, 155, 104, 0.24)',
+          bg: '#16A36A',
+          ring: 'rgba(22, 163, 106, 0.24)',
           text: '#FFFFFF',
         };
       case 'limited_predicted':
         return {
-          bg: '#E5A23B',
-          ring: 'rgba(229, 162, 59, 0.28)',
-          text: '#182630',
+          bg: '#F2A43A',
+          ring: 'rgba(242, 164, 58, 0.28)',
+          text: '#142B3D',
         };
       case 'occupied':
         return {
-          bg: '#D9534F',
-          ring: 'rgba(217, 83, 79, 0.22)',
+          bg: '#E65353',
+          ring: 'rgba(230, 83, 83, 0.22)',
           text: '#FFFFFF',
         };
       case 'offline':
         return {
-          bg: '#718078',
-          ring: 'rgba(113, 128, 120, 0.20)',
+          bg: '#718096',
+          ring: 'rgba(113, 128, 150, 0.20)',
           text: '#FFFFFF',
         };
     }
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-[#E5ECE7] bg-white select-none">
+    <div className="card-shadow flex h-full w-full flex-col overflow-hidden rounded-2xl border border-[#E4ECE8] bg-white select-none">
       {/* Minimal Status Legend Strip */}
-      <div className="flex items-center justify-between border-b border-[#E5ECE7] bg-white px-3 py-2 text-[11px] font-medium text-[#182630]">
+      <div className="flex items-center justify-between border-b border-[#E4ECE8] bg-white px-3.5 py-2.5 text-[11px] font-medium text-[#142B3D]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#239B68]" />
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#16A36A]" />
             <span>{t.explore.legendVerified}</span>
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#E5A23B]" />
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#F2A43A]" />
             <span>{t.explore.legendPredicted}</span>
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#D9534F]" />
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#E65353]" />
             <span>{t.explore.legendOccupied}</span>
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#718078]" />
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#718096]" />
             <span>{t.explore.legendOffline}</span>
           </span>
         </div>
+        <span className="hidden text-[10px] text-[#718096] sm:inline">
+          {t.common.illustrativeDemo}
+        </span>
       </div>
 
       {/* Interactive Jaipur Vector Map */}

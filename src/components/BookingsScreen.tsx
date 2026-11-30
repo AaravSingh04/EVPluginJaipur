@@ -49,15 +49,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const statusBadge = (status: Booking['status']) => {
     switch (status) {
       case 'active':
-        return 'bg-[#E0F3E9] text-[#239B68]';
+        return 'bg-[#E7F7EF] text-[#16A36A]';
       case 'upcoming':
-        return 'bg-[#142C40]/10 text-[#142C40]';
+        return 'bg-[#142B3D]/10 text-[#142B3D]';
       case 'completed':
-        return 'bg-[#E0F3E9]/70 text-[#142C40]';
+        return 'bg-[#E7F7EF]/80 text-[#142B3D]';
       case 'expired':
-        return 'bg-[#E5A23B]/15 text-[#A66E12]';
+        return 'bg-[#F2A43A]/15 text-[#A66E12]';
       default:
-        return 'bg-[#F5F8F6] text-[#718078]';
+        return 'bg-[#F6FAF8] text-[#718096]';
     }
   };
 
@@ -77,11 +77,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   };
 
   return (
-    <div className="animate-soft-fade space-y-4 pb-6">
-      <h1 className="text-lg font-semibold text-[#142C40]">{t.bookings.title}</h1>
+    <div className="animate-soft-fade mx-auto max-w-2xl space-y-4 pb-6">
+      <h1 className="text-lg font-bold text-[#142B3D]">{t.bookings.title}</h1>
 
-      {/* 3 Simple Tabs: Upcoming | Active | Completed */}
-      <div className="grid grid-cols-3 gap-1 rounded-[14px] border border-[#E5ECE7] bg-white p-1">
+      {/* Three Tabs: Upcoming | Active | Completed */}
+      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-[#E4ECE8] bg-white p-1">
         {(
           [
             { id: 'upcoming', label: t.bookings.tabUpcoming },
@@ -95,8 +95,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setActiveSubTab(tab.id)}
-              className={`h-9 rounded-[10px] text-xs font-medium transition-colors ${
-                active ? 'bg-[#142C40] text-white' : 'text-[#718078]'
+              className={`h-9 rounded-xl text-xs font-semibold transition-colors ${
+                active ? 'bg-[#142B3D] text-white' : 'text-[#718096]'
               }`}
             >
               {tab.label}
@@ -105,18 +105,18 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         })}
       </div>
 
-      {/* Booking List or Simple Empty State */}
+      {/* Booking Cards or Empty State */}
       {filteredBookings.length === 0 ? (
-        <div className="rounded-2xl border border-[#E5ECE7] bg-white px-5 py-10 text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#F5F8F6] text-[#718078]">
+        <div className="card-shadow rounded-2xl border border-[#E4ECE8] bg-white px-5 py-10 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E7F7EF] text-[#16A36A]">
             <Calendar className="h-5 w-5" />
           </div>
-          <h2 className="mt-3 text-base font-semibold text-[#142C40]">{t.bookings.emptyTitle}</h2>
-          <p className="mt-1 text-xs text-[#718078]">{t.bookings.emptyBody}</p>
+          <h2 className="mt-3 text-base font-semibold text-[#142B3D]">{t.bookings.emptyTitle}</h2>
+          <p className="mt-1 text-xs text-[#718096]">{t.bookings.emptyBody}</p>
           <button
             type="button"
             onClick={onOpenExplore}
-            className="mt-5 h-11 rounded-[14px] bg-[#239B68] px-6 text-xs font-medium text-white active:scale-[0.99] hover:bg-[#1E875A]"
+            className="mt-5 h-11 rounded-xl bg-[#16A36A] px-6 text-xs font-semibold text-white active:scale-[0.99] hover:bg-[#128757]"
           >
             {t.bookings.findStationBtn}
           </button>
@@ -126,23 +126,28 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           {filteredBookings.map((booking) => (
             <div
               key={booking.id}
-              className="rounded-2xl border border-[#E5ECE7] bg-white p-4"
+              className="card-shadow rounded-2xl border border-[#E4ECE8] bg-white p-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold text-[#142C40]">
+                  <h3 className="truncate text-sm font-semibold text-[#142B3D]">
                     {lang === 'hi' ? booking.stationNameHi : booking.stationNameEn}
                   </h3>
-                  <p className="mt-1 text-xs text-[#718078] tabular-nums">
-                    {localizeLabel(booking.createdAt, lang)} · {localizeLabel(booking.bayLabel, lang)}
+                  <p className="mt-1 text-xs text-[#718096] tabular-nums">
+                    {booking.scheduledSlotLabel ?? localizeLabel(booking.createdAt, lang)} ·{' '}
+                    {booking.connector} ({localizeLabel(booking.bayLabel, lang)})
                     {booking.status === 'active'
                       ? ` · ${formatCountdown(booking.expiresAtTimestamp)}`
                       : ''}
                   </p>
+                  <p className="mt-1 text-xs font-medium text-[#142B3D] tabular-nums">
+                    {lang === 'hi' ? 'अनुमानित खर्च' : 'Est. cost'}: ₹
+                    {booking.estimatedCostInr.toFixed(2)}
+                  </p>
                 </div>
 
                 <span
-                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${statusBadge(
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(
                     booking.status
                   )}`}
                 >
@@ -150,38 +155,46 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 </span>
               </div>
 
-              {/* Single Relevant Action */}
-              <div className="mt-3.5">
+              <div className="mt-3.5 flex gap-2">
                 {booking.status === 'active' ? (
-                  <div className="flex gap-2">
+                  <>
                     <button
                       type="button"
                       onClick={() => onStartFromBooking(booking)}
-                      className="h-10 flex-1 rounded-xl bg-[#239B68] text-xs font-medium text-white active:scale-[0.99]"
+                      className="h-10 flex-1 rounded-xl bg-[#16A36A] text-xs font-semibold text-white active:scale-[0.99]"
                     >
                       {t.bookings.scanToStart}
                     </button>
                     <button
                       type="button"
                       onClick={() => setCancelTargetId(booking.id)}
-                      className="h-10 rounded-xl border border-[#E5ECE7] px-3.5 text-xs font-medium text-[#718078]"
+                      className="h-10 rounded-xl border border-[#E4ECE8] px-3.5 text-xs font-semibold text-[#718096]"
                     >
                       {t.bookings.cancelBooking}
                     </button>
-                  </div>
+                  </>
                 ) : booking.status === 'upcoming' ? (
-                  <button
-                    type="button"
-                    onClick={() => setCancelTargetId(booking.id)}
-                    className="h-10 w-full rounded-xl border border-[#E5ECE7] text-xs font-medium text-[#182630]"
-                  >
-                    {t.bookings.cancelBooking}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onViewStationById(booking.stationId)}
+                      className="h-10 flex-1 rounded-xl bg-[#F6FAF8] text-xs font-semibold text-[#142B3D]"
+                    >
+                      {t.bookings.viewStationBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCancelTargetId(booking.id)}
+                      className="h-10 rounded-xl border border-[#E4ECE8] px-3.5 text-xs font-semibold text-[#718096]"
+                    >
+                      {t.bookings.cancelBooking}
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
                     onClick={() => onViewStationById(booking.stationId)}
-                    className="h-10 w-full rounded-xl bg-[#F5F8F6] text-xs font-medium text-[#142C40]"
+                    className="h-10 w-full rounded-xl bg-[#F6FAF8] text-xs font-semibold text-[#142B3D]"
                   >
                     {t.bookings.viewStationBtn}
                   </button>
@@ -192,26 +205,27 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         </div>
       )}
 
-      {/* Cancel Bottom Sheet */}
       {cancelTargetId && (
         <Portal>
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t.bookings.cancelConfirmTitle}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#142C40]/45 p-0 sm:items-center sm:p-4"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#142B3D]/45 p-0 sm:items-center sm:p-4"
           >
-            <div className="animate-sheet-up w-full max-w-[440px] rounded-t-[20px] bg-white p-5 pb-safe sm:rounded-2xl">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5ECE7] sm:hidden" />
-              <h3 className="text-base font-semibold text-[#142C40]">{t.bookings.cancelConfirmTitle}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#718078]">
+            <div className="animate-sheet-up w-full max-w-[440px] rounded-t-[24px] bg-white p-5 pb-safe sm:rounded-3xl">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E4ECE8] sm:hidden" />
+              <h3 className="text-base font-semibold text-[#142B3D]">
+                {t.bookings.cancelConfirmTitle}
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#718096]">
                 {t.bookings.cancelConfirmBody}
               </p>
               <div className="mt-5 flex gap-2.5">
                 <button
                   type="button"
                   onClick={() => setCancelTargetId(null)}
-                  className="h-11 flex-1 rounded-[14px] border border-[#E5ECE7] text-xs font-medium text-[#182630]"
+                  className="h-11 flex-1 rounded-xl border border-[#E4ECE8] text-xs font-semibold text-[#142B3D]"
                 >
                   {t.common.back}
                 </button>
@@ -221,7 +235,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                     onCancelBooking(cancelTargetId);
                     setCancelTargetId(null);
                   }}
-                  className="h-11 flex-1 rounded-[14px] bg-[#142C40] text-xs font-medium text-white"
+                  className="h-11 flex-1 rounded-xl bg-[#142B3D] text-xs font-semibold text-white"
                 >
                   {t.bookings.cancelBooking}
                 </button>
