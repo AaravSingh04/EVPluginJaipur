@@ -579,9 +579,9 @@ export function App() {
     activeSession?.status === 'charging' || activeSession?.status === 'paused';
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F6FAF8] text-[#142B3D]">
+    <div className="flex min-h-screen flex-col bg-[#F5F5EF] text-[#252C29]">
       {/* Minimal Responsive Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E4ECE8] bg-white/95 pt-safe backdrop-blur-sm">
+      <header className="sticky top-0 z-[450] border-b border-[#E5E8E1] bg-white/95 pt-safe backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <button
             type="button"
@@ -591,14 +591,14 @@ export function App() {
             }}
             className="flex min-w-0 items-center gap-2.5 text-left"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#142B3D]">
-              <Zap className="h-4 w-4 text-[#16A36A]" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#245C43]">
+              <Zap className="h-4 w-4 text-white" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold tracking-tight text-[#142B3D]">
+              <div className="truncate text-sm font-semibold tracking-tight text-[#252C29]">
                 {t.appName}
               </div>
-              <div className="hidden text-[10px] font-medium text-[#718096] sm:block">
+              <div className="hidden text-[10px] font-medium text-[#777F78] sm:block">
                 {t.onboarding.welcomeFooter}
               </div>
             </div>
@@ -619,8 +619,8 @@ export function App() {
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
                     isActive
-                      ? 'bg-[#E7F7EF] text-[#16A36A]'
-                      : 'text-[#718096] hover:bg-[#F6FAF8] hover:text-[#142B3D]'
+                      ? 'bg-[#E8F1EA] text-[#245C43]'
+                      : 'text-[#777F78] hover:bg-[#F5F5EF] hover:text-[#252C29]'
                   }`}
                 >
                   <Icon className="h-4 w-4" strokeWidth={isActive ? 2.1 : 1.75} />
@@ -642,19 +642,19 @@ export function App() {
                   setDetailStationId(null);
                   setActiveTab('charging');
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#E7F7EF] px-2.5 text-[11px] font-semibold text-[#16A36A] tabular-nums"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#E8F1EA] px-2.5 text-[11px] font-semibold text-[#245C43] tabular-nums"
               >
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#16A36A]" />
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#245C43]" />
                 <span>{Math.round(activeSession.currentSocPct)}%</span>
               </button>
             )}
 
-            <div className="inline-flex rounded-xl border border-[#E4ECE8] bg-[#F6FAF8] p-0.5">
+            <div className="inline-flex rounded-xl border border-[#E5E8E1] bg-[#F5F5EF] p-0.5">
               <button
                 type="button"
                 onClick={() => setLang('en')}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  lang === 'en' ? 'bg-[#142B3D] text-white' : 'text-[#718096]'
+                  lang === 'en' ? 'bg-[#252C29] text-white' : 'text-[#777F78]'
                 }`}
               >
                 EN
@@ -663,7 +663,7 @@ export function App() {
                 type="button"
                 onClick={() => setLang('hi')}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  lang === 'hi' ? 'bg-[#142B3D] text-white' : 'text-[#718096]'
+                  lang === 'hi' ? 'bg-[#252C29] text-white' : 'text-[#777F78]'
                 }`}
               >
                 हिंदी
@@ -675,7 +675,7 @@ export function App() {
 
       {/* Basement Offline / Weak Signal Indicator */}
       {networkMode !== 'online' && (
-        <div className="border-b border-[#F2A43A]/35 bg-[#F2A43A]/12 px-4 py-2 text-xs font-medium text-[#8A5A08]">
+        <div className="border-b border-[#E5A13B]/35 bg-[#E5A13B]/12 px-4 py-2 text-xs font-medium text-[#8A5A08]">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
             <span className="flex items-center gap-1.5">
               <WifiOff className="h-3.5 w-3.5" />
@@ -694,7 +694,7 @@ export function App() {
 
       {/* Toast */}
       {toastMsg && (
-        <div className="fixed top-16 left-1/2 z-[65] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#142B3D] px-4 py-2 text-xs font-medium text-white shadow-md">
+        <div className="fixed bottom-20 left-1/2 z-[440] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#252C29] px-4 py-2 text-xs font-medium text-white shadow-lg md:bottom-6">
           {toastMsg}
         </div>
       )}
@@ -800,7 +800,7 @@ export function App() {
 
       {/* Fixed Mobile Bottom Navigation */}
       <nav
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#E4ECE8] bg-white/95 pb-safe backdrop-blur-sm md:hidden"
+        className="fixed right-0 bottom-0 left-0 z-[450] border-t border-[#E5E8E1] bg-white/95 pb-safe backdrop-blur-sm md:hidden"
         aria-label="Mobile navigation"
       >
         <div className="mx-auto grid max-w-md grid-cols-4">
@@ -816,22 +816,22 @@ export function App() {
                   setActiveTab(item.id);
                 }}
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold transition-colors ${
-                  isActive ? 'text-[#142B3D]' : 'text-[#718096]'
+                  isActive ? 'text-[#252C29]' : 'text-[#777F78]'
                 }`}
               >
                 <span
                   className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                    isActive ? 'bg-[#E7F7EF]' : ''
+                    isActive ? 'bg-[#E8F1EA]' : ''
                   }`}
                 >
                   <Icon
-                    className={`h-5 w-5 ${isActive ? 'text-[#16A36A]' : 'text-[#718096]'}`}
+                    className={`h-5 w-5 ${isActive ? 'text-[#245C43]' : 'text-[#777F78]'}`}
                     strokeWidth={isActive ? 2.1 : 1.75}
                   />
                 </span>
                 <span>{item.label}</span>
                 {item.id === 'charging' && isChargingLive && (
-                  <span className="absolute top-2 right-5 h-2 w-2 animate-pulse rounded-full bg-[#16A36A]" />
+                  <span className="absolute top-2 right-5 h-2 w-2 animate-pulse rounded-full bg-[#245C43]" />
                 )}
               </button>
             );

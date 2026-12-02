@@ -1,5 +1,20 @@
 import { ChargingStation, Language, StationStatus } from '../types';
 
+export const THEME_COLORS = {
+  bg: '#F5F5EF',
+  surface: '#FFFFFF',
+  forest: '#245C43',
+  forestSecondary: '#3A7959',
+  greenLight: '#E8F1EA',
+  charcoal: '#252C29',
+  textSecondary: '#777F78',
+  border: '#E5E8E1',
+  amber: '#E5A13B',
+  red: '#C83F39',
+  redLight: '#FFF0EE',
+  disabled: '#A2A8A2',
+} as const;
+
 export function getAvailableBayCount(station: ChargingStation): number {
   return station.bays.filter((b) => b.status === 'available').length;
 }
@@ -23,49 +38,59 @@ export function getStatusColor(status: StationStatus): {
   switch (status) {
     case 'verified_available':
       return {
-        bg: 'bg-[#E7F7EF]',
-        text: 'text-[#16A36A]',
-        dot: 'bg-[#16A36A]',
-        border: 'border-[#16A36A]/30',
+        bg: 'bg-[#E8F1EA]',
+        text: 'text-[#245C43]',
+        dot: 'bg-[#245C43]',
+        border: 'border-[#245C43]/25',
       };
     case 'limited_predicted':
       return {
-        bg: 'bg-[#F2A43A]/15',
-        text: 'text-[#A66E12]',
-        dot: 'bg-[#F2A43A]',
-        border: 'border-[#F2A43A]/35',
+        bg: 'bg-[#E5A13B]/15',
+        text: 'text-[#9B6612]',
+        dot: 'bg-[#E5A13B]',
+        border: 'border-[#E5A13B]/35',
       };
     case 'occupied':
       return {
-        bg: 'bg-[#E65353]/12',
-        text: 'text-[#C63636]',
-        dot: 'bg-[#E65353]',
-        border: 'border-[#E65353]/30',
+        bg: 'bg-[#FFF0EE]',
+        text: 'text-[#C83F39]',
+        dot: 'bg-[#C83F39]',
+        border: 'border-[#C83F39]/30',
       };
     case 'offline':
       return {
-        bg: 'bg-[#E4ECE8]',
-        text: 'text-[#718096]',
-        dot: 'bg-[#718096]',
-        border: 'border-[#718096]/25',
+        bg: 'bg-[#E5E8E1]',
+        text: 'text-[#777F78]',
+        dot: 'bg-[#A2A8A2]',
+        border: 'border-[#A2A8A2]/30',
       };
   }
 }
 
+/**
+ * Illustrative demo thermal throttling assumptions for Jaipur ambient temperatures.
+ * Note: These are hardcoded prototype heuristics, NOT a validated battery telemetry model.
+ */
 export function getHeatFactor(ambientTempC: number): {
   throttleRatio: number;
   isHeatThrottled: boolean;
+  severity: 'none' | 'moderate_amber' | 'high_red';
 } {
-  if (ambientTempC >= 45) {
-    return { throttleRatio: 0.68, isHeatThrottled: true };
-  }
   if (ambientTempC >= 41) {
-    return { throttleRatio: 0.78, isHeatThrottled: true };
+    return {
+      throttleRatio: ambientTempC >= 45 ? 0.68 : 0.78,
+      isHeatThrottled: true,
+      severity: 'high_red',
+    };
   }
   if (ambientTempC >= 37) {
-    return { throttleRatio: 0.9, isHeatThrottled: true };
+    return {
+      throttleRatio: 0.9,
+      isHeatThrottled: true,
+      severity: 'moderate_amber',
+    };
   }
-  return { throttleRatio: 1.0, isHeatThrottled: false };
+  return { throttleRatio: 1.0, isHeatThrottled: false, severity: 'none' };
 }
 
 export function formatDuration(seconds: number, lang: Language): string {
@@ -90,9 +115,9 @@ export function localizeLabel(text: string, lang: Language): string {
     .replace('Just now', 'अभी-अभी')
     .replace('Today', 'आज')
     .replace('Nov', 'नवंबर')
+    .replace('Dec', 'दिसंबर')
     .replace('Fleet Bay', 'फ्लीट बे')
     .replace(/\bBay\b/g, 'बे')
     .replace('PM', 'शाम')
     .replace('AM', 'सुबह');
 }
-

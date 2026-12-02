@@ -8,12 +8,12 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
   const right = pageWidth - 18;
   const contentWidth = right - left;
 
-  // Brand Header Band (Primary Navy #142C40)
-  doc.setFillColor(20, 44, 64);
+  // Brand Header Band (Forest Green #245C43)
+  doc.setFillColor(36, 92, 67);
   doc.rect(0, 0, pageWidth, 34, 'F');
 
-  // Accent Green Strip (#239B68)
-  doc.setFillColor(35, 155, 104);
+  // Accent Secondary Green Strip (#3A7959)
+  doc.setFillColor(58, 121, 89);
   doc.rect(0, 34, pageWidth, 2.5, 'F');
 
   // Company Name & Tagline
@@ -30,14 +30,14 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
 
   // Title & Status Badge
   let y = 48;
-  doc.setTextColor(20, 44, 64);
+  doc.setTextColor(37, 44, 41);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.text('DIGITAL CHARGING RECEIPT', left, y);
 
-  doc.setFillColor(224, 243, 233);
+  doc.setFillColor(232, 241, 234);
   doc.roundedRect(right - 36, y - 6, 36, 8, 2, 2, 'F');
-  doc.setTextColor(35, 155, 104);
+  doc.setTextColor(36, 92, 67);
   doc.setFontSize(8.5);
   doc.text(rec.status === 'completed' ? 'PAID & COMPLETED' : 'PARTIAL RECEIPT', right - 18, y - 0.8, {
     align: 'center',
@@ -45,18 +45,18 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
 
   // Transaction Meta Row
   y += 10;
-  doc.setDrawColor(229, 236, 231);
-  doc.setFillColor(245, 248, 246);
+  doc.setDrawColor(229, 232, 225);
+  doc.setFillColor(245, 245, 239);
   doc.roundedRect(left, y, contentWidth, 20, 3, 3, 'FD');
 
-  doc.setTextColor(113, 128, 120);
+  doc.setTextColor(119, 127, 120);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.text('Transaction ID', left + 5, y + 6.5);
   doc.text('Date & Time', left + 65, y + 6.5);
   doc.text('Payment Method', left + 122, y + 6.5);
 
-  doc.setTextColor(24, 38, 48);
+  doc.setTextColor(37, 44, 41);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.text(rec.transactionId, left + 5, y + 13.5);
@@ -74,23 +74,23 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
       ? `Commercial Fleet (${rec.fleetCompanyName || profile.fleetCompanyName})`
       : 'Personal EV Account';
 
-  doc.setTextColor(20, 44, 64);
+  doc.setTextColor(37, 44, 41);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.text('Driver & Vehicle Details', left, y);
 
   y += 4;
-  doc.setDrawColor(229, 236, 231);
+  doc.setDrawColor(229, 232, 225);
   doc.line(left, y, right, y);
 
   y += 6;
   const drawPair = (label: string, value: string, rowY: number) => {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9.5);
-    doc.setTextColor(113, 128, 120);
+    doc.setTextColor(119, 127, 120);
     doc.text(label, left, rowY);
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(24, 38, 48);
+    doc.setTextColor(37, 44, 41);
     doc.text(value, right, rowY, { align: 'right', maxWidth: 110 });
   };
 
@@ -104,7 +104,7 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
 
   // Station & Charging Session Details
   y += 12;
-  doc.setTextColor(20, 44, 64);
+  doc.setTextColor(37, 44, 41);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.text('Charging Hub & Energy Summary', left, y);
@@ -127,7 +127,7 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
 
   // Itemized Billing Breakdown
   y += 13;
-  doc.setTextColor(20, 44, 64);
+  doc.setTextColor(37, 44, 41);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.text('Payment & Tax Breakdown', left, y);
@@ -149,7 +149,7 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
 
   // Total Paid Highlight Box
   y += 8;
-  doc.setFillColor(20, 44, 64);
+  doc.setFillColor(36, 92, 67);
   doc.roundedRect(left, y, contentWidth, 13, 2.5, 2.5, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
@@ -160,12 +160,12 @@ export function downloadReceiptPdf(rec: ReceiptRecord, profile: UserProfile): vo
 
   // Footer
   y += 24;
-  doc.setDrawColor(229, 236, 231);
+  doc.setDrawColor(229, 232, 225);
   doc.line(left, y, right, y);
   y += 6;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
-  doc.setTextColor(113, 128, 120);
+  doc.setTextColor(119, 127, 120);
   doc.text(
     'EVPluginJaipur Mobility Pvt. Ltd. • Support: support@evpluginjaipur.demo • 24x7 Jaipur EV Helpline',
     pageWidth / 2,

@@ -45,8 +45,11 @@ export interface ChargingStation {
   addressHi: string;
   distanceKm: number;
   driveMinutes: number;
-  mapX: number; // 0..100 percentage on Jaipur map
-  mapY: number; // 0..100 percentage on Jaipur map
+  mapX: number; // Legacy schematic percentage coordinate
+  mapY: number; // Legacy schematic percentage coordinate
+  lat?: number; // Illustrative approximate Jaipur locality latitude (demo)
+  lng?: number; // Illustrative approximate Jaipur locality longitude (demo)
+  coordSource?: 'illustrative_locality_demo';
   status: StationStatus;
   open24Hours: boolean;
   hoursLabelEn: string;

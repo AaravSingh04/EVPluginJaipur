@@ -3,10 +3,7 @@ import {
   Bell,
   ChevronDown,
   Filter,
-  List,
-  Map as MapIcon,
   MapPin,
-  Navigation,
   Search,
   X,
 } from 'lucide-react';
@@ -60,12 +57,10 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   onMarkNotificationsRead,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
   const [filters, setFilters] = useState<StationFilters>(DEFAULT_FILTERS);
   const [showFiltersSheet, setShowFiltersSheet] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [directionsStation, setDirectionsStation] = useState<ChargingStation | null>(null);
   const [selectedStationId, setSelectedStationId] = useState<string | null>(stations[0]?.id ?? null);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -74,7 +69,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return stations.filter((st) => {
       if (q) {
-        const hay = `${st.nameEn} ${st.nameHi} ${st.areaEn} ${st.areaHi} ${st.addressEn}`.toLowerCase();
+        const hay =
+          `${st.nameEn} ${st.nameHi} ${st.areaEn} ${st.areaHi} ${st.addressEn} ${st.landmarkEn} ${st.landmarkHi}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (filters.availableOnly && st.status !== 'verified_available') return false;
@@ -105,6 +101,14 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     });
   }, [stations, searchQuery, filters]);
 
+  // Bring selected map station cleanly to the top of the card list below the map
+  const orderedStations = useMemo(() => {
+    if (!selectedStationId) return filteredStations;
+    const selected = filteredStations.find((s) => s.id === selectedStationId);
+    if (!selected) return filteredStations;
+    return [selected, ...filteredStations.filter((s) => s.id !== selectedStationId)];
+  }, [filteredStations, selectedStationId]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.availableOnly) count++;
@@ -134,27 +138,22 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     return t.common.offline;
   };
 
-  const activePreview =
-    (selectedStationId ? filteredStations.find((s) => s.id === selectedStationId) : null) ??
-    filteredStations[0] ??
-    null;
-
-  const formatStationPrice = (station: ChargingStation) => {
+  const formatFromPrice = (station: ChargingStation) => {
     const minP = getMinPricePerKwh(station);
-    if (minP === 0) return lang === 'hi' ? 'मुफ़्त / ₹17.50+' : 'Free / ₹17.50+';
-    return `₹${minP.toFixed(2)}${t.common.perKwh}`;
+    if (minP === 0) return lang === 'hi' ? 'मुफ़्त / ₹17.50 से' : 'From Free / ₹17.50';
+    return lang === 'hi' ? `₹${minP.toFixed(2)}/यूनिट से` : `From ₹${minP.toFixed(2)}/kWh`;
   };
 
   return (
-    <div className="animate-soft-fade flex flex-col gap-3.5">
-      {/* Greeting, Location & Notification Header */}
+    <div className="animate-soft-fade flex flex-col gap-3">
+      {/* 1 & 2. Minimal Greeting, Location & Compact Notification Bell */}
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold tracking-tight text-[#142B3D]">
+          <h1 className="text-lg font-semibold tracking-tight text-[#252C29]">
             {userMode === 'fleet' ? t.explore.greetingFleet : t.explore.greetingPersonal}
           </h1>
-          <div className="mt-0.5 flex items-center gap-1 text-xs text-[#718096]">
-            <MapPin className="h-3.5 w-3.5 text-[#16A36A]" />
+          <div className="mt-0.5 flex items-center gap-1 text-xs text-[#777F78]">
+            <MapPin className="h-3.5 w-3.5 text-[#245C43]" />
             <span>{t.explore.currentLocation}</span>
           </div>
         </div>
@@ -165,32 +164,32 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             onMarkNotificationsRead();
             setShowNotifications(true);
           }}
-          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E4ECE8] bg-white text-[#142B3D] transition-colors active:scale-95"
+          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E8E1] bg-white text-[#252C29] transition-colors active:scale-95"
           aria-label={t.profile.notifications}
         >
-          <Bell className="h-4.5 w-4.5" />
+          <Bell className="h-4.5 w-4.5" strokeWidth={1.8} />
           {unreadCount > 0 && (
-            <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-[#16A36A]" />
+            <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-[#245C43]" />
           )}
         </button>
       </div>
 
-      {/* Search + Filter + Mobile Map/List Controls */}
+      {/* 3. Station Search Bar + More Filters Trigger */}
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#718096]" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#777F78]" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t.explore.searchPlaceholder}
-            className="h-11 w-full rounded-2xl border border-[#E4ECE8] bg-white pr-8 pl-10 text-sm text-[#142B3D] placeholder:text-[#718096] focus:border-[#16A36A] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-[#E5E8E1] bg-white pr-8 pl-10 text-sm text-[#252C29] placeholder:text-[#777F78] focus:border-[#245C43] focus:outline-none"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#718096]"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#777F78]"
               aria-label="Clear search"
             >
               <X className="h-3.5 w-3.5" />
@@ -201,249 +200,217 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
         <button
           type="button"
           onClick={() => setShowFiltersSheet(true)}
-          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors active:scale-95 ${
+          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors active:scale-95 ${
             activeFilterCount > 0
-              ? 'border-[#142B3D] bg-[#142B3D] text-white'
-              : 'border-[#E4ECE8] bg-white text-[#142B3D]'
+              ? 'border-[#245C43] bg-[#245C43] text-white'
+              : 'border-[#E5E8E1] bg-white text-[#252C29]'
           }`}
           aria-label={t.explore.filters}
         >
-          <Filter className="h-4 w-4" />
+          <Filter className="h-4 w-4" strokeWidth={1.8} />
           {activeFilterCount > 0 && (
-            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#16A36A] text-[10px] font-semibold text-white">
+            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#3A7959] text-[10px] font-semibold text-white">
               {activeFilterCount}
             </span>
           )}
         </button>
+      </div>
+
+      {/* 4. Horizontal Quick Filters */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+        <button
+          type="button"
+          onClick={() => setFilters(DEFAULT_FILTERS)}
+          className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium transition-colors ${
+            activeFilterCount === 0
+              ? 'bg-[#252C29] text-white'
+              : 'border border-[#E5E8E1] bg-white text-[#777F78]'
+          }`}
+        >
+          {t.explore.filterAllPrices}
+        </button>
 
         <button
           type="button"
-          onClick={() => setViewMode((m) => (m === 'map' ? 'list' : 'map'))}
-          className="flex h-11 shrink-0 items-center gap-1.5 rounded-2xl border border-[#E4ECE8] bg-white px-3 text-xs font-semibold text-[#142B3D] active:scale-95 lg:hidden"
-          aria-label={viewMode === 'map' ? t.explore.listView : t.explore.mapView}
+          onClick={() => setFilters((f) => ({ ...f, availableOnly: !f.availableOnly }))}
+          className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium transition-colors ${
+            filters.availableOnly
+              ? 'bg-[#245C43] text-white'
+              : 'border border-[#E5E8E1] bg-white text-[#252C29]'
+          }`}
         >
-          {viewMode === 'map' ? (
-            <>
-              <List className="h-4 w-4" />
-              <span>{t.explore.listView}</span>
-            </>
-          ) : (
-            <>
-              <MapIcon className="h-4 w-4" />
-              <span>{t.explore.mapView}</span>
-            </>
-          )}
+          {t.explore.filterAvailable}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setFilters((f) => ({
+              ...f,
+              speedFilter: f.speedFilter === 'fast' ? 'all' : 'fast',
+            }))
+          }
+          className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium transition-colors ${
+            filters.speedFilter === 'fast'
+              ? 'bg-[#245C43] text-white'
+              : 'border border-[#E5E8E1] bg-white text-[#252C29]'
+          }`}
+        >
+          {t.explore.filterFast}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setFilters((f) => ({
+              ...f,
+              priceFilter: f.priceFilter === 'free' ? 'all' : 'free',
+            }))
+          }
+          className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium transition-colors ${
+            filters.priceFilter === 'free'
+              ? 'bg-[#245C43] text-white'
+              : 'border border-[#E5E8E1] bg-white text-[#252C29]'
+          }`}
+        >
+          {t.explore.filterFreeOnly}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilters((f) => ({ ...f, open24h: !f.open24h }))}
+          className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium transition-colors ${
+            filters.open24h
+              ? 'bg-[#245C43] text-white'
+              : 'border border-[#E5E8E1] bg-white text-[#252C29]'
+          }`}
+        >
+          {t.explore.filter24h}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleAmenity('shade')}
+          className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium transition-colors ${
+            filters.amenities.includes('shade')
+              ? 'bg-[#245C43] text-white'
+              : 'border border-[#E5E8E1] bg-white text-[#252C29]'
+          }`}
+        >
+          {t.explore.filterShade}
         </button>
       </div>
 
-      {/* Main Responsive Workspace: Mobile Map/List Toggle, Desktop Split Map + Cards */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* 5 & 6 & 7. Compact Map (34-42% mobile viewport height) followed directly by Station Cards */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
         {/* Map Column */}
-        <div
-          className={`flex-col gap-3 lg:col-span-7 lg:flex ${
-            viewMode === 'map' ? 'flex' : 'hidden'
-          }`}
-        >
-          <div className="h-[52vh] min-h-[300px] max-h-[430px] w-full lg:h-[470px] lg:max-h-none">
+        <div className="lg:sticky lg:top-20 lg:col-span-6">
+          <div className="h-[36vh] min-h-[245px] max-h-[330px] w-full lg:h-[540px] lg:max-h-none">
             <JaipurMap
               stations={filteredStations}
-              selectedStationId={activePreview?.id ?? null}
+              selectedStationId={selectedStationId}
               onSelectStation={(st) => setSelectedStationId(st.id)}
               lang={lang}
               t={t}
             />
           </div>
-
-          {/* Selected Station Preview Card */}
-          {activePreview ? (
-            <div
-              key={activePreview.id}
-              className="animate-sheet-up card-shadow rounded-2xl border border-[#E4ECE8] bg-white p-4"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-base font-semibold text-[#142B3D]">
-                    {lang === 'hi' ? activePreview.nameHi : activePreview.nameEn}
-                  </h2>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#718096] tabular-nums">
-                    <span>
-                      {activePreview.distanceKm} {t.common.kmAway}
-                    </span>
-                    <span>•</span>
-                    <span>
-                      {getAvailableBayCount(activePreview)}/{activePreview.bays.length}{' '}
-                      {lang === 'hi' ? 'उपलब्ध' : 'free'}
-                    </span>
-                    <span>•</span>
-                    <span>
-                      {Array.from(new Set(activePreview.bays.map((b) => b.connector))).join('/')} ·{' '}
-                      {getMaxPowerKw(activePreview)} kW
-                    </span>
-                    <span>•</span>
-                    <span className="font-semibold text-[#142B3D]">
-                      {formatStationPrice(activePreview)}
-                    </span>
-                  </div>
-                </div>
-
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                    getStatusColor(activePreview.status).bg
-                  } ${getStatusColor(activePreview.status).text}`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      getStatusColor(activePreview.status).dot
-                    }`}
-                  />
-                  {renderStatusLabel(activePreview)}
-                </span>
-              </div>
-
-              <div className="mt-3 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDirectionsStation(activePreview)}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E4ECE8] bg-[#F6FAF8] text-xs font-semibold text-[#142B3D] active:scale-[0.99]"
-                >
-                  <Navigation className="h-3.5 w-3.5" />
-                  <span>{t.explore.directions}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenStation(activePreview)}
-                  className="h-11 flex-[1.5] rounded-xl bg-[#16A36A] text-sm font-semibold text-white transition-colors active:scale-[0.99] hover:bg-[#128757]"
-                >
-                  {t.explore.viewStation}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-[#E4ECE8] bg-white p-5 text-center">
-              <p className="text-sm text-[#718096]">{t.explore.noStationsMatch}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setFilters(DEFAULT_FILTERS);
-                  setSearchQuery('');
-                }}
-                className="mt-3 h-10 rounded-xl bg-[#142B3D] px-4 text-xs font-semibold text-white"
-              >
-                {t.explore.resetAndShowAll}
-              </button>
-            </div>
-          )}
         </div>
 
-        {/* Station List Column (Always visible on lg+ desktop, toggled on mobile) */}
-        <div
-          className={`flex-col gap-2.5 lg:col-span-5 lg:flex lg:max-h-[630px] lg:overflow-y-auto lg:pr-1 ${
-            viewMode === 'list' ? 'flex' : 'hidden'
-          }`}
-        >
-          <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-xs font-semibold tracking-wider text-[#718096] uppercase">
-              {t.explore.nearbyHubs} ({filteredStations.length})
+        {/* Station Cards Column (Always visible directly below map on mobile, alongside on desktop) */}
+        <div className="space-y-2.5 lg:col-span-6">
+          <div className="flex items-center justify-between px-0.5 pt-1 lg:pt-0">
+            <h2 className="text-sm font-semibold text-[#252C29]">
+              {t.explore.nearbyHubs} ({orderedStations.length})
             </h2>
             {activeFilterCount > 0 && (
               <button
                 type="button"
                 onClick={() => setFilters(DEFAULT_FILTERS)}
-                className="text-xs font-semibold text-[#16A36A] hover:underline"
+                className="text-xs font-medium text-[#245C43] hover:underline"
               >
                 {t.explore.clearFilters}
               </button>
             )}
           </div>
 
-          {filteredStations.length === 0 ? (
-            <div className="rounded-2xl border border-[#E4ECE8] bg-white p-8 text-center">
-              <p className="text-sm text-[#718096]">{t.explore.noStationsMatch}</p>
+          {orderedStations.length === 0 ? (
+            <div className="rounded-2xl border border-[#E5E8E1] bg-white p-7 text-center">
+              <p className="text-sm text-[#777F78]">{t.explore.noStationsMatch}</p>
               <button
                 type="button"
                 onClick={() => {
                   setFilters(DEFAULT_FILTERS);
                   setSearchQuery('');
                 }}
-                className="mt-3 h-10 rounded-xl bg-[#142B3D] px-4 text-xs font-semibold text-white"
+                className="mt-3 h-10 rounded-xl bg-[#245C43] px-4 text-xs font-medium text-white"
               >
                 {t.explore.resetAndShowAll}
               </button>
             </div>
           ) : (
-            filteredStations.map((station) => {
-              const badge = getStatusColor(station.status);
-              const freeBays = getAvailableBayCount(station);
-              const isSelected = activePreview?.id === station.id;
-              const connectors = Array.from(new Set(station.bays.map((b) => b.connector))).join(', ');
+            <div className="space-y-2.5">
+              {orderedStations.map((station) => {
+                const badge = getStatusColor(station.status);
+                const freeBays = getAvailableBayCount(station);
+                const isSelected = selectedStationId === station.id;
 
-              return (
-                <div
-                  key={station.id}
-                  onClick={() => setSelectedStationId(station.id)}
-                  className={`card-shadow cursor-pointer rounded-2xl border bg-white p-4 transition-all ${
-                    isSelected
-                      ? 'border-[#16A36A] ring-1 ring-[#16A36A]/20'
-                      : 'border-[#E4ECE8] hover:border-[#BFD5C9]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                return (
+                  <div
+                    key={station.id}
+                    onClick={() => setSelectedStationId(station.id)}
+                    className={`surface-shadow cursor-pointer rounded-2xl border bg-white p-4 transition-colors ${
+                      isSelected
+                        ? 'border-[#245C43] ring-1 ring-[#245C43]/15'
+                        : 'border-[#E5E8E1] hover:border-[#C6CDC5]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-[15px] font-semibold leading-snug text-[#252C29]">
+                          {lang === 'hi' ? station.nameHi : station.nameEn}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[#777F78] tabular-nums">
+                          {lang === 'hi' ? station.areaHi : station.areaEn} · {station.distanceKm}{' '}
+                          {t.common.kmAway}
+                        </p>
+                      </div>
+
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${badge.bg} ${badge.text}`}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${badge.bg} ${badge.text}`}
                       >
                         <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
-                        {renderStatusLabel(station)}
+                        <span>{renderStatusLabel(station)}</span>
                       </span>
-                      <h3 className="mt-1.5 truncate text-sm font-semibold text-[#142B3D]">
-                        {lang === 'hi' ? station.nameHi : station.nameEn}
-                      </h3>
-                      <p className="mt-0.5 text-xs text-[#718096] tabular-nums">
-                        {lang === 'hi' ? station.areaHi : station.areaEn} · {station.distanceKm}{' '}
-                        {t.common.kmAway}
-                      </p>
                     </div>
 
-                    <div className="shrink-0 text-right tabular-nums">
-                      <div className="text-sm font-bold text-[#142B3D]">
-                        {formatStationPrice(station)}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E8E1] pt-3">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#777F78] tabular-nums">
+                        <span className="font-medium text-[#252C29]">
+                          {freeBays}/{station.bays.length} {lang === 'hi' ? 'उपलब्ध' : 'free'}
+                        </span>
+                        <span>·</span>
+                        <span>{getMaxPowerKw(station)} kW</span>
+                        <span>·</span>
+                        <span className="font-medium text-[#245C43]">
+                          {formatFromPrice(station)}
+                        </span>
                       </div>
-                      <div className="text-[11px] font-medium text-[#16A36A]">
-                        {freeBays}/{station.bays.length} {lang === 'hi' ? 'खाली' : 'free'}
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E4ECE8] pt-2.5 text-xs text-[#718096] tabular-nums">
-                    <span>
-                      {connectors} · {getMaxPowerKw(station)} kW
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDirectionsStation(station);
-                        }}
-                        className="h-8 rounded-lg border border-[#E4ECE8] bg-[#F6FAF8] px-2.5 text-xs font-semibold text-[#142B3D]"
-                      >
-                        {t.explore.directions}
-                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onOpenStation(station);
                         }}
-                        className="h-8 rounded-lg bg-[#16A36A] px-3 text-xs font-semibold text-white hover:bg-[#128757]"
+                        className="h-9 rounded-xl bg-[#245C43] px-3.5 text-xs font-medium text-white transition-colors active:scale-[0.98] hover:bg-[#3A7959]"
                       >
                         {t.explore.viewStation}
                       </button>
                     </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -455,16 +422,16 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={t.explore.filters}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#142B3D]/45 p-0 sm:items-center sm:p-4"
+            className="fixed inset-0 z-[500] flex items-end justify-center bg-[#252C29]/40 p-0 sm:items-center sm:p-4"
           >
             <div className="animate-sheet-up max-h-[85vh] w-full max-w-[460px] overflow-y-auto rounded-t-[24px] bg-white p-5 pb-safe sm:rounded-3xl">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E4ECE8] sm:hidden" />
-              <div className="flex items-center justify-between border-b border-[#E4ECE8] pb-3">
-                <h2 className="text-base font-semibold text-[#142B3D]">{t.explore.filters}</h2>
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E8E1] sm:hidden" />
+              <div className="flex items-center justify-between border-b border-[#E5E8E1] pb-3">
+                <h2 className="text-base font-semibold text-[#252C29]">{t.explore.filters}</h2>
                 <button
                   type="button"
                   onClick={() => setShowFiltersSheet(false)}
-                  className="rounded-full p-1.5 text-[#718096] hover:bg-[#F6FAF8]"
+                  className="rounded-full p-1.5 text-[#777F78] hover:bg-[#F5F5EF]"
                   aria-label={t.common.close}
                 >
                   <X className="h-4 w-4" />
@@ -472,9 +439,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               </div>
 
               <div className="mt-4 space-y-4">
-                {/* Availability & Speed */}
                 <div>
-                  <label className="text-xs font-medium text-[#718096]">
+                  <label className="text-xs font-medium text-[#777F78]">
                     {lang === 'hi' ? 'उपलब्धता और गति' : 'Availability & Speed'}
                   </label>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -483,8 +449,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       onClick={() => setFilters((f) => ({ ...f, availableOnly: !f.availableOnly }))}
                       className={`h-9 rounded-xl border px-3 text-xs font-medium ${
                         filters.availableOnly
-                          ? 'border-[#16A36A] bg-[#E7F7EF] text-[#16A36A]'
-                          : 'border-[#E4ECE8] bg-white text-[#142B3D]'
+                          ? 'border-[#245C43] bg-[#E8F1EA] text-[#245C43]'
+                          : 'border-[#E5E8E1] bg-white text-[#252C29]'
                       }`}
                     >
                       {t.explore.filterAvailable}
@@ -499,8 +465,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       }
                       className={`h-9 rounded-xl border px-3 text-xs font-medium ${
                         filters.speedFilter === 'fast'
-                          ? 'border-[#142B3D] bg-[#142B3D] text-white'
-                          : 'border-[#E4ECE8] bg-white text-[#142B3D]'
+                          ? 'border-[#245C43] bg-[#245C43] text-white'
+                          : 'border-[#E5E8E1] bg-white text-[#252C29]'
                       }`}
                     >
                       {t.explore.filterFast}
@@ -515,8 +481,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       }
                       className={`h-9 rounded-xl border px-3 text-xs font-medium ${
                         filters.speedFilter === 'standard'
-                          ? 'border-[#142B3D] bg-[#142B3D] text-white'
-                          : 'border-[#E4ECE8] bg-white text-[#142B3D]'
+                          ? 'border-[#245C43] bg-[#245C43] text-white'
+                          : 'border-[#E5E8E1] bg-white text-[#252C29]'
                       }`}
                     >
                       {lang === 'hi' ? 'स्टैंडर्ड (<50kW)' : 'Standard (<50kW)'}
@@ -524,9 +490,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Free vs Paid */}
                 <div>
-                  <label className="text-xs font-medium text-[#718096]">
+                  <label className="text-xs font-medium text-[#777F78]">
                     {lang === 'hi' ? 'शुल्क प्रकार' : 'Pricing'}
                   </label>
                   <div className="mt-2 grid grid-cols-3 gap-2">
@@ -543,8 +508,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                         onClick={() => setFilters((f) => ({ ...f, priceFilter: pf.id }))}
                         className={`h-9 rounded-xl border text-xs font-medium ${
                           filters.priceFilter === pf.id
-                            ? 'border-[#16A36A] bg-[#E7F7EF] text-[#16A36A]'
-                            : 'border-[#E4ECE8] bg-[#F6FAF8] text-[#142B3D]'
+                            ? 'border-[#245C43] bg-[#E8F1EA] text-[#245C43]'
+                            : 'border-[#E5E8E1] bg-[#F5F5EF] text-[#252C29]'
                         }`}
                       >
                         {pf.label}
@@ -553,9 +518,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Connector */}
                 <div>
-                  <label className="text-xs font-medium text-[#718096]">
+                  <label className="text-xs font-medium text-[#777F78]">
                     {t.explore.filterConnector}
                   </label>
                   <div className="mt-2 grid grid-cols-4 gap-2">
@@ -566,8 +530,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                         onClick={() => setFilters((f) => ({ ...f, connector: conn }))}
                         className={`h-9 rounded-xl border text-xs font-medium ${
                           filters.connector === conn
-                            ? 'border-[#142B3D] bg-[#142B3D] text-white'
-                            : 'border-[#E4ECE8] bg-[#F6FAF8] text-[#142B3D]'
+                            ? 'border-[#245C43] bg-[#245C43] text-white'
+                            : 'border-[#E5E8E1] bg-[#F5F5EF] text-[#252C29]'
                         }`}
                       >
                         {conn === 'all' ? t.explore.allConnectors : conn}
@@ -576,15 +540,14 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Progressive More Filters */}
                 <button
                   type="button"
                   onClick={() => setShowAdvancedFilters((v) => !v)}
-                  className="flex w-full items-center justify-between border-t border-[#E4ECE8] pt-3 text-xs font-semibold text-[#142B3D]"
+                  className="flex w-full items-center justify-between border-t border-[#E5E8E1] pt-3 text-xs font-medium text-[#252C29]"
                 >
                   <span>{t.explore.moreFilters}</span>
                   <ChevronDown
-                    className={`h-4 w-4 text-[#718096] transition-transform ${
+                    className={`h-4 w-4 text-[#777F78] transition-transform ${
                       showAdvancedFilters ? 'rotate-180' : ''
                     }`}
                   />
@@ -593,7 +556,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 {showAdvancedFilters && (
                   <div className="space-y-4">
                     <div>
-                      <label className="text-xs font-medium text-[#718096]">
+                      <label className="text-xs font-medium text-[#777F78]">
                         {t.explore.filterDistance}
                       </label>
                       <div className="mt-2 grid grid-cols-4 gap-2">
@@ -604,8 +567,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                             onClick={() => setFilters((f) => ({ ...f, maxDistanceKm: dist }))}
                             className={`h-9 rounded-xl border text-xs font-medium tabular-nums ${
                               filters.maxDistanceKm === dist
-                                ? 'border-[#142B3D] bg-[#142B3D] text-white'
-                                : 'border-[#E4ECE8] bg-[#F6FAF8] text-[#142B3D]'
+                                ? 'border-[#245C43] bg-[#245C43] text-white'
+                                : 'border-[#E5E8E1] bg-[#F5F5EF] text-[#252C29]'
                             }`}
                           >
                             {dist === null ? t.explore.anyDistance : `≤ ${dist} km`}
@@ -615,7 +578,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                     </div>
 
                     <div>
-                      <label className="text-xs font-medium text-[#718096]">
+                      <label className="text-xs font-medium text-[#777F78]">
                         {t.explore.filterPrice}
                       </label>
                       <div className="mt-2 grid grid-cols-3 gap-2">
@@ -626,8 +589,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                             onClick={() => setFilters((f) => ({ ...f, maxPricePerKwh: price }))}
                             className={`h-9 rounded-xl border text-xs font-medium tabular-nums ${
                               filters.maxPricePerKwh === price
-                                ? 'border-[#142B3D] bg-[#142B3D] text-white'
-                                : 'border-[#E4ECE8] bg-[#F6FAF8] text-[#142B3D]'
+                                ? 'border-[#245C43] bg-[#245C43] text-white'
+                                : 'border-[#E5E8E1] bg-[#F5F5EF] text-[#252C29]'
                             }`}
                           >
                             {price === null ? t.explore.anyPrice : `≤ ₹${price}`}
@@ -637,7 +600,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                     </div>
 
                     <div>
-                      <label className="text-xs font-medium text-[#718096]">
+                      <label className="text-xs font-medium text-[#777F78]">
                         {t.station.amenitiesTitle}
                       </label>
                       <div className="mt-2 flex flex-wrap gap-2">
@@ -650,8 +613,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                               onClick={() => toggleAmenity(am)}
                               className={`h-9 rounded-xl border px-3 text-xs font-medium ${
                                 active
-                                  ? 'border-[#16A36A] bg-[#E7F7EF] text-[#16A36A]'
-                                  : 'border-[#E4ECE8] bg-[#F6FAF8] text-[#142B3D]'
+                                  ? 'border-[#245C43] bg-[#E8F1EA] text-[#245C43]'
+                                  : 'border-[#E5E8E1] bg-[#F5F5EF] text-[#252C29]'
                               }`}
                             >
                               {t.amenities[am]}
@@ -664,73 +627,24 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 )}
               </div>
 
-              <div className="mt-6 flex items-center gap-3 border-t border-[#E4ECE8] pt-4">
+              <div className="mt-6 flex items-center gap-3 border-t border-[#E5E8E1] pt-4">
                 <button
                   type="button"
                   onClick={() => setFilters(DEFAULT_FILTERS)}
-                  className="h-11 flex-1 rounded-xl border border-[#E4ECE8] text-xs font-semibold text-[#142B3D]"
+                  className="h-11 flex-1 rounded-xl border border-[#E5E8E1] text-xs font-medium text-[#252C29]"
                 >
                   {t.explore.clearFilters}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowFiltersSheet(false)}
-                  className="h-11 flex-[1.5] rounded-xl bg-[#16A36A] text-xs font-semibold text-white"
+                  className="h-11 flex-[1.5] rounded-xl bg-[#245C43] text-xs font-medium text-white"
                 >
                   {lang === 'hi'
                     ? `${filteredStations.length} स्टेशन दिखाएं`
                     : `Show ${filteredStations.length} Stations`}
                 </button>
               </div>
-            </div>
-          </div>
-        </Portal>
-      )}
-
-      {/* Directions Sheet */}
-      {directionsStation && (
-        <Portal>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t.station.directionsTitle}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#142B3D]/45 p-0 sm:items-center sm:p-4"
-          >
-            <div className="animate-sheet-up w-full max-w-[440px] rounded-t-[24px] bg-white p-5 pb-safe sm:rounded-3xl">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E4ECE8] sm:hidden" />
-              <div className="flex items-center justify-between border-b border-[#E4ECE8] pb-3">
-                <h3 className="text-base font-semibold text-[#142B3D]">
-                  {t.station.directionsTitle}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setDirectionsStation(null)}
-                  className="rounded-full p-1 text-[#718096]"
-                  aria-label={t.common.close}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-4 space-y-3">
-                <div className="rounded-xl bg-[#E7F7EF]/60 p-3.5">
-                  <div className="text-[11px] font-medium text-[#718096]">
-                    {t.station.landmarkLabel}
-                  </div>
-                  <div className="mt-1 text-sm font-medium text-[#142B3D]">
-                    {lang === 'hi' ? directionsStation.landmarkHi : directionsStation.landmarkEn}
-                  </div>
-                </div>
-                <p className="text-xs text-[#718096]">
-                  {lang === 'hi' ? directionsStation.addressHi : directionsStation.addressEn}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDirectionsStation(null)}
-                className="mt-5 h-11 w-full rounded-xl bg-[#142B3D] text-xs font-semibold text-white"
-              >
-                {t.common.close}
-              </button>
             </div>
           </div>
         </Portal>
@@ -743,18 +657,18 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={t.profile.notifications}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#142B3D]/45 p-0 sm:items-center sm:p-4"
+            className="fixed inset-0 z-[500] flex items-end justify-center bg-[#252C29]/40 p-0 sm:items-center sm:p-4"
           >
             <div className="animate-sheet-up max-h-[80vh] w-full max-w-[440px] overflow-y-auto rounded-t-[24px] bg-white p-5 pb-safe sm:rounded-3xl">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E4ECE8] sm:hidden" />
-              <div className="flex items-center justify-between border-b border-[#E4ECE8] pb-3">
-                <h3 className="text-base font-semibold text-[#142B3D]">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E8E1] sm:hidden" />
+              <div className="flex items-center justify-between border-b border-[#E5E8E1] pb-3">
+                <h3 className="text-base font-semibold text-[#252C29]">
                   {t.profile.notifications}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowNotifications(false)}
-                  className="rounded-full p-1 text-[#718096]"
+                  className="rounded-full p-1 text-[#777F78]"
                   aria-label={t.common.close}
                 >
                   <X className="h-4 w-4" />
@@ -764,15 +678,15 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 {notifications.map((n) => (
                   <div
                     key={n.id}
-                    className="rounded-xl border border-[#E4ECE8] bg-[#F6FAF8] p-3 text-xs"
+                    className="rounded-xl border border-[#E5E8E1] bg-[#F5F5EF] p-3 text-xs"
                   >
-                    <div className="flex justify-between gap-2 font-semibold text-[#142B3D]">
+                    <div className="flex justify-between gap-2 font-semibold text-[#252C29]">
                       <span>{lang === 'hi' ? n.titleHi : n.titleEn}</span>
-                      <span className="shrink-0 text-[10px] font-normal text-[#718096]">
+                      <span className="shrink-0 text-[10px] font-normal text-[#777F78]">
                         {n.timeLabel}
                       </span>
                     </div>
-                    <p className="mt-1 text-[#718096]">{lang === 'hi' ? n.bodyHi : n.bodyEn}</p>
+                    <p className="mt-1 text-[#777F78]">{lang === 'hi' ? n.bodyHi : n.bodyEn}</p>
                   </div>
                 ))}
               </div>

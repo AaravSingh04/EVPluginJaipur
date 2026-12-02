@@ -65,51 +65,51 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
   if (!session) {
     return (
       <div className="animate-soft-fade mx-auto max-w-2xl space-y-4 pb-6">
-        <div className="card-shadow mint-gradient rounded-3xl border border-[#E4ECE8] p-6 text-center">
-          <div className="mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-white text-[#16A36A] shadow-xs">
-            <Zap className="h-6 w-6" />
+        <div className="surface-shadow rounded-2xl border border-[#E5E8E1] bg-white p-6 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E8F1EA] text-[#245C43]">
+            <Zap className="h-5 w-5" />
           </div>
-          <h1 className="mt-3 text-lg font-bold text-[#142B3D]">
+          <h1 className="mt-3 text-base font-semibold text-[#252C29]">
             {t.charging.noActiveTitle}
           </h1>
-          <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-[#718096]">
+          <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-[#777F78]">
             {t.charging.noActiveBody}
           </p>
           <button
             type="button"
             onClick={onTriggerQuickScan}
-            className="mt-5 inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-2xl bg-[#16A36A] text-sm font-semibold text-white active:scale-[0.99] hover:bg-[#128757]"
+            className="mt-5 inline-flex h-11 w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-[#245C43] text-sm font-medium text-white active:scale-[0.99] hover:bg-[#3A7959]"
           >
             <QrCode className="h-4 w-4" />
             <span>{t.charging.scanToCharge}</span>
           </button>
         </div>
 
-        {/* Past Receipts (Real completed sessions only) */}
         {receipts.length > 0 && (
-          <section className="card-shadow overflow-hidden rounded-2xl border border-[#E4ECE8] bg-white">
-            <div className="border-b border-[#E4ECE8] px-4 py-3 text-xs font-semibold text-[#142B3D]">
+          <section className="surface-shadow overflow-hidden rounded-2xl border border-[#E5E8E1] bg-white">
+            <div className="border-b border-[#E5E8E1] px-4 py-3 text-xs font-semibold text-[#252C29]">
               {t.charging.historyTitle}
             </div>
-            <div className="divide-y divide-[#E4ECE8]">
+            <div className="divide-y divide-[#E5E8E1]">
               {receipts.map((rec) => (
                 <div key={rec.id} className="flex items-center justify-between gap-3 p-4">
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-[#142B3D]">
+                    <div className="text-sm font-medium text-[#252C29]">
                       {lang === 'hi' ? rec.stationNameHi : rec.stationNameEn}
                     </div>
-                    <div className="mt-0.5 text-xs text-[#718096]">
-                      {localizeLabel(rec.dateLabel, lang)} · {rec.energyKwh.toFixed(1)} kWh
+                    <div className="mt-0.5 text-xs text-[#777F78]">
+                      {localizeLabel(rec.dateLabel, lang)} · {rec.energyKwh.toFixed(1)} kWh ·{' '}
+                      {rec.transactionId}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                    <span className="text-sm font-bold text-[#142B3D]">
+                    <span className="text-sm font-semibold text-[#252C29]">
                       ₹{rec.totalPaidInr.toFixed(2)}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleDownloadReceipt(rec)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E7F7EF] text-[#16A36A]"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E8F1EA] text-[#245C43]"
                       aria-label={t.charging.downloadReceipt}
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -153,54 +153,56 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
 
     return (
       <div className="animate-sheet-up mx-auto max-w-lg space-y-4 pb-6">
-        <div className="card-shadow rounded-3xl border border-[#E4ECE8] bg-white p-6">
+        <div className="surface-shadow rounded-2xl border border-[#E5E8E1] bg-white p-6">
           <div className="text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E7F7EF] text-[#16A36A]">
-              <CheckCircle2 className="h-7 w-7" />
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E8F1EA] text-[#245C43]">
+              <CheckCircle2 className="h-6 w-6" />
             </div>
-            <h1 className="mt-3 text-xl font-bold text-[#142B3D]">
+            <h1 className="mt-3 text-lg font-semibold text-[#252C29]">
               {t.charging.completedStatus}
             </h1>
-            <p className="mt-0.5 text-xs text-[#718096]">
+            <p className="mt-0.5 text-xs text-[#777F78]">
               {lang === 'hi' ? session.stationNameHi : session.stationNameEn} · {session.bayLabel}
             </p>
-            <div className="mt-3 text-3xl font-bold tracking-tight text-[#142B3D] tabular-nums">
+            <div className="mt-3 text-3xl font-semibold tracking-tight text-[#252C29] tabular-nums">
               ₹{totalPaid.toFixed(2)}
             </div>
           </div>
 
-          <div className="mt-5 divide-y divide-[#E4ECE8] rounded-2xl bg-[#F6FAF8] px-4 text-xs tabular-nums">
+          <div className="mt-5 divide-y divide-[#E5E8E1] rounded-xl bg-[#F5F5EF] px-4 text-xs tabular-nums">
             <div className="flex justify-between py-3">
-              <span className="text-[#718096]">{t.charging.energyDelivered}</span>
-              <span className="font-semibold text-[#142B3D]">
+              <span className="text-[#777F78]">{t.charging.energyDelivered}</span>
+              <span className="font-medium text-[#252C29]">
                 {session.energyDeliveredKwh.toFixed(2)} kWh
               </span>
             </div>
             <div className="flex justify-between py-3">
-              <span className="text-[#718096]">{t.charging.totalDuration}</span>
-              <span className="font-semibold text-[#142B3D]">
+              <span className="text-[#777F78]">{t.charging.totalDuration}</span>
+              <span className="font-medium text-[#252C29]">
                 {formatDuration(session.elapsedSeconds, lang)}
               </span>
             </div>
             <div className="flex justify-between py-3">
-              <span className="text-[#718096]">{lang === 'hi' ? 'भुगतान तरीका' : 'Payment Method'}</span>
-              <span className="font-semibold text-[#142B3D]">
+              <span className="text-[#777F78]">
+                {lang === 'hi' ? 'भुगतान तरीका' : 'Payment Method'}
+              </span>
+              <span className="font-medium text-[#252C29]">
                 {lang === 'hi' ? session.paymentMethodLabelHi : session.paymentMethodLabelEn}
               </span>
             </div>
             <div className="flex justify-between py-3">
-              <span className="text-[#718096]">{t.charging.transactionId}</span>
-              <span className="font-semibold text-[#142B3D]">{session.transactionId}</span>
+              <span className="text-[#777F78]">{t.charging.transactionId}</span>
+              <span className="font-medium text-[#252C29]">{session.transactionId}</span>
             </div>
           </div>
 
           {showReceiptDetail && (
-            <div className="mt-3 rounded-2xl border border-[#E4ECE8] p-3.5 text-xs tabular-nums">
-              <div className="flex justify-between text-[#718096]">
+            <div className="mt-3 rounded-xl border border-[#E5E8E1] p-3.5 text-xs tabular-nums">
+              <div className="flex justify-between text-[#777F78]">
                 <span>{t.checkout.energySubtotal}</span>
                 <span>₹{energyCost.toFixed(2)}</span>
               </div>
-              <div className="mt-1.5 flex justify-between text-[#718096]">
+              <div className="mt-1.5 flex justify-between text-[#777F78]">
                 <span>{t.checkout.taxesGst}</span>
                 <span>₹{gstCost.toFixed(2)}</span>
               </div>
@@ -211,17 +213,17 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
             <button
               type="button"
               onClick={() => setShowReceiptDetail((v) => !v)}
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E4ECE8] bg-white text-xs font-semibold text-[#142B3D]"
+              className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8E1] bg-white px-2.5 text-[11px] font-medium text-[#252C29] sm:text-xs"
             >
-              <FileText className="h-4 w-4" />
+              <FileText className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
               <span>{lang === 'hi' ? 'रसीद देखें' : 'View Receipt'}</span>
             </button>
             <button
               type="button"
               onClick={() => handleDownloadReceipt(activeReceiptObj)}
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E4ECE8] bg-[#F6FAF8] text-xs font-semibold text-[#142B3D]"
+              className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5E8E1] bg-[#F5F5EF] px-2.5 text-[11px] font-medium text-[#252C29] sm:text-xs"
             >
-              <Download className="h-4 w-4 text-[#16A36A]" />
+              <Download className="h-3.5 w-3.5 shrink-0 text-[#245C43] sm:h-4 sm:w-4" />
               <span>{t.charging.downloadReceipt}</span>
             </button>
           </div>
@@ -232,7 +234,7 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
               onClearSession();
               onOpenExplore();
             }}
-            className="mt-3 h-12 w-full rounded-2xl bg-[#16A36A] text-sm font-semibold text-white active:scale-[0.99] hover:bg-[#128757]"
+            className="mt-3 h-11 w-full rounded-xl bg-[#245C43] text-sm font-medium text-white active:scale-[0.99] hover:bg-[#3A7959]"
           >
             {t.charging.findAnother}
           </button>
@@ -241,14 +243,14 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
     );
   }
 
-  // LIVE CHARGING SCREEN (Dribbble-inspired circular indicator + Pause/Stop)
+  // LIVE CHARGING SCREEN (Primary -> Secondary -> Supporting Hierarchy + RED Heat Warning)
   const socPct = Math.min(100, Math.max(0, session.currentSocPct));
   const radius = 76;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (socPct / 100) * circumference;
 
   const isPaused = session.status === 'paused';
-  const { isHeatThrottled } = getHeatFactor(session.ambientTempC);
+  const { isHeatThrottled, severity } = getHeatFactor(session.ambientTempC);
   const remainingFraction = Math.max(
     0,
     (session.targetSocPct - session.currentSocPct) /
@@ -263,14 +265,14 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
   const runningCostInr = +(energyCostSoFar + session.serviceFeeInr + gstSoFar).toFixed(2);
 
   return (
-    <div className="animate-soft-fade mx-auto max-w-2xl space-y-4 pb-6">
+    <div className="animate-soft-fade mx-auto max-w-xl space-y-4 pb-6">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="truncate text-base font-bold text-[#142B3D]">
+          <h1 className="text-base font-semibold leading-snug text-[#252C29]">
             {lang === 'hi' ? session.stationNameHi : session.stationNameEn}
           </h1>
-          <p className="text-xs text-[#718096]">
+          <p className="text-xs text-[#777F78]">
             {session.bayLabel} · {session.connector} · {session.vehicleName}
           </p>
         </div>
@@ -278,36 +280,37 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
         <button
           type="button"
           onClick={onToggleSimSpeed}
-          className={`h-8 shrink-0 rounded-full border px-3 text-[11px] font-semibold ${
+          className={`h-8 shrink-0 rounded-full border px-3 text-[11px] font-medium ${
             simSpeedFast
-              ? 'border-[#16A36A] bg-[#E7F7EF] text-[#16A36A]'
-              : 'border-[#E4ECE8] bg-white text-[#718096]'
+              ? 'border-[#245C43] bg-[#E8F1EA] text-[#245C43]'
+              : 'border-[#E5E8E1] bg-white text-[#777F78]'
           }`}
         >
           {simSpeedFast ? t.charging.simSpeedFast : t.charging.simSpeedNormal}
         </button>
       </div>
 
-      {/* Large Circular Battery Visualization Card */}
-      <div className="card-shadow mint-gradient rounded-3xl border border-[#E4ECE8] p-5 sm:p-6">
-        <div className="flex items-center justify-between text-[11px] font-medium text-[#718096]">
+      {/* Main Charging Card (Clear 3-Tier Visual Hierarchy, NOT 4 giant boxes) */}
+      <div className="surface-shadow rounded-2xl border border-[#E5E8E1] bg-white p-5">
+        <div className="flex items-center justify-between text-[11px] text-[#777F78]">
           <span>{t.common.illustrativeDemo}</span>
           <span className="tabular-nums">
             {t.charging.elapsedTime}: {formatDuration(session.elapsedSeconds, lang)}
           </span>
         </div>
 
-        <div className="flex flex-col items-center py-4">
-          <div className="relative flex h-48 w-48 items-center justify-center rounded-full bg-white shadow-xs">
-            <svg className="h-48 w-48 -rotate-90" viewBox="0 0 184 184">
-              <circle cx="92" cy="92" r={radius} fill="none" stroke="#E7F7EF" strokeWidth="11" />
+        {/* PRIMARY: Animated Battery Progress & Percentage */}
+        <div className="flex flex-col items-center py-5">
+          <div className="relative flex h-44 w-44 items-center justify-center">
+            <svg className="h-44 w-44 -rotate-90" viewBox="0 0 180 180">
+              <circle cx="90" cy="90" r={radius} fill="none" stroke="#E8F1EA" strokeWidth="10" />
               <circle
-                cx="92"
-                cy="92"
+                cx="90"
+                cy="90"
                 r={radius}
                 fill="none"
-                stroke={isPaused ? '#F2A43A' : '#16A36A'}
-                strokeWidth="11"
+                stroke={isPaused ? '#E5A13B' : '#245C43'}
+                strokeWidth="10"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
@@ -315,66 +318,97 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center tabular-nums">
-              <span className="text-4xl font-bold tracking-tight text-[#142B3D]">
+              <span className="text-4xl font-semibold tracking-tight text-[#252C29]">
                 {Math.round(socPct)}%
               </span>
               <span
-                className={`mt-1 text-xs font-semibold ${
-                  isPaused ? 'text-[#A66E12]' : 'text-[#16A36A]'
+                className={`mt-1 inline-flex items-center gap-1 text-xs font-medium ${
+                  isPaused ? 'text-[#9B6612]' : 'text-[#245C43]'
                 }`}
               >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isPaused ? 'bg-[#E5A13B]' : 'animate-pulse bg-[#245C43]'
+                  }`}
+                />
                 {isPaused ? t.charging.pausedStatus : t.charging.activeStatus}
               </span>
             </div>
           </div>
         </div>
 
-        {/* 4 Essential Metrics */}
-        <div className="mt-2 grid grid-cols-2 gap-2.5 tabular-nums sm:grid-cols-4">
-          <div className="rounded-2xl bg-white p-3.5">
-            <div className="text-[11px] text-[#718096]">{t.charging.energyDelivered}</div>
-            <div className="mt-0.5 text-base font-bold text-[#142B3D]">
-              {session.energyDeliveredKwh.toFixed(2)} kWh
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-white p-3.5">
-            <div className="text-[11px] text-[#718096]">{t.charging.chargingSpeed}</div>
-            <div className="mt-0.5 text-base font-bold text-[#142B3D]">
-              {isPaused ? '0.0 kW' : `${session.currentPowerKw.toFixed(1)} kW`}
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-white p-3.5">
-            <div className="text-[11px] text-[#718096]">{t.charging.timeRemaining}</div>
-            <div className="mt-0.5 text-base font-bold text-[#142B3D]">
+        {/* SECONDARY: Time Remaining & Charging Speed */}
+        <div className="grid grid-cols-2 divide-x divide-[#E5E8E1] rounded-xl bg-[#F5F5EF] py-3 text-center tabular-nums">
+          <div className="px-2">
+            <div className="text-[11px] text-[#777F78]">{t.charging.timeRemaining}</div>
+            <div className="mt-0.5 text-lg font-semibold text-[#252C29]">
               {isPaused ? '—' : `~${estRemainingMinutes} min`}
             </div>
           </div>
-
-          <div className="rounded-2xl bg-white p-3.5">
-            <div className="text-[11px] text-[#718096]">{t.charging.runningBill}</div>
-            <div className="mt-0.5 text-base font-bold text-[#16A36A]">
-              ₹{runningCostInr.toFixed(2)}
+          <div className="px-2">
+            <div className="text-[11px] text-[#777F78]">{t.charging.chargingSpeed}</div>
+            <div className="mt-0.5 text-lg font-semibold text-[#252C29]">
+              {isPaused ? '0.0 kW' : `${session.currentPowerKw.toFixed(1)} kW`}
             </div>
+          </div>
+        </div>
+
+        {/* SUPPORTING: Energy Delivered & Running Cost */}
+        <div className="mt-3 flex items-center justify-between border-t border-[#E5E8E1] pt-3 text-xs tabular-nums">
+          <div>
+            <span className="text-[#777F78]">{t.charging.energyDelivered}: </span>
+            <strong className="font-semibold text-[#252C29]">
+              {session.energyDeliveredKwh.toFixed(2)} kWh
+            </strong>
+          </div>
+          <div>
+            <span className="text-[#777F78]">{t.charging.runningBill}: </span>
+            <strong className="font-semibold text-[#245C43]">₹{runningCostInr.toFixed(2)}</strong>
           </div>
         </div>
       </div>
 
-      {/* Temperature-Aware Charging Warning Card */}
+      {/* HEAT WARNING — RED for high temperature, AMBER for moderate */}
       {isHeatThrottled && (
-        <div className="flex items-start gap-3 rounded-2xl border border-[#F2A43A]/40 bg-white p-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2A43A]/15 text-[#A66E12]">
+        <div
+          className={`flex items-start gap-3 rounded-2xl border p-4 ${
+            severity === 'high_red'
+              ? 'border-[#C83F39]/30 bg-[#FFF0EE]'
+              : 'border-[#E5A13B]/35 bg-[#E5A13B]/10'
+          }`}
+        >
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white ${
+              severity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'
+            }`}
+          >
             <ThermometerSun className="h-4.5 w-4.5" />
           </div>
           <div className="min-w-0 flex-1 text-xs">
-            <div className="flex items-center justify-between gap-2 font-semibold text-[#142B3D]">
-              <span>{t.charging.heatDetectedTitle}</span>
-              <span className="text-[#A66E12] tabular-nums">{session.ambientTempC}°C (Demo)</span>
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`font-semibold ${
+                  severity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'
+                }`}
+              >
+                {t.charging.heatDetectedTitle}
+              </span>
+              <span
+                className={`font-semibold tabular-nums ${
+                  severity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'
+                }`}
+              >
+                {session.ambientTempC}°C {lang === 'hi' ? 'बाहर' : 'outside'}
+              </span>
             </div>
-            <p className="mt-0.5 text-[#718096]">{t.charging.heatWarning}</p>
-            <p className="mt-1 font-medium text-[#142B3D] tabular-nums">
-              {t.charging.heatAdjustedEstLabel}: ~{session.heatAdjustedEstTotalMin} min
+            <p className="mt-1 text-[#252C29]">
+              {lang === 'hi'
+                ? 'तेज़ गर्मी के कारण चार्जिंग में अधिक समय लग सकता है।'
+                : 'Charging may take longer due to extreme heat.'}
+            </p>
+            <p className="mt-1 font-medium text-[#252C29] tabular-nums">
+              {t.charging.heatAdjustedEstLabel}: ~{session.heatAdjustedEstTotalMin}{' '}
+              {lang === 'hi' ? 'मिनट' : 'minutes'} ({t.common.illustrativeDemo})
             </p>
           </div>
         </div>
@@ -385,16 +419,16 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
         <button
           type="button"
           onClick={onTogglePauseSession}
-          className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-[#142B3D] bg-white text-sm font-semibold text-[#142B3D] active:scale-[0.99]"
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#E5E8E1] bg-white text-sm font-medium text-[#252C29] active:scale-[0.99]"
         >
-          {isPaused ? <Play className="h-4 w-4 text-[#16A36A]" /> : <Pause className="h-4 w-4" />}
+          {isPaused ? <Play className="h-4 w-4 text-[#245C43]" /> : <Pause className="h-4 w-4" />}
           <span>{isPaused ? t.charging.resumeCharging : t.charging.pauseCharging}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setShowStopConfirm(true)}
-          className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#142B3D] text-sm font-semibold text-white active:scale-[0.99]"
+          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#252C29] text-sm font-medium text-white active:scale-[0.99]"
         >
           <Square className="h-3.5 w-3.5 fill-current" />
           <span>{t.charging.stopCharging}</span>
@@ -405,7 +439,7 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
         <button
           type="button"
           onClick={() => onTriggerEdgeCase('heat_slowdown')}
-          className="inline-flex items-center gap-1 text-xs font-medium text-[#718096] hover:text-[#142B3D]"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[#777F78] hover:text-[#252C29]"
         >
           <HelpCircle className="h-3.5 w-3.5" />
           <span>{t.charging.chargingHelp}</span>
@@ -419,19 +453,21 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={t.charging.stopConfirmTitle}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#142B3D]/45 p-0 sm:items-center sm:p-4"
+            className="fixed inset-0 z-[500] flex items-end justify-center bg-[#252C29]/40 p-0 sm:items-center sm:p-4"
           >
             <div className="animate-sheet-up w-full max-w-[440px] rounded-t-[24px] bg-white p-5 pb-safe sm:rounded-3xl">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E4ECE8] sm:hidden" />
-              <h3 className="text-base font-semibold text-[#142B3D]">{t.charging.stopConfirmTitle}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#718096]">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E8E1] sm:hidden" />
+              <h3 className="text-base font-semibold text-[#252C29]">
+                {t.charging.stopConfirmTitle}
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#777F78]">
                 {t.charging.stopConfirmBody}
               </p>
               <div className="mt-5 flex gap-2.5">
                 <button
                   type="button"
                   onClick={() => setShowStopConfirm(false)}
-                  className="h-11 flex-1 rounded-xl border border-[#E4ECE8] text-xs font-semibold text-[#142B3D]"
+                  className="h-11 flex-1 rounded-xl border border-[#E5E8E1] text-xs font-medium text-[#252C29]"
                 >
                   {t.charging.keepCharging}
                 </button>
@@ -441,7 +477,7 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
                     setShowStopConfirm(false);
                     onStopSessionConfirmed();
                   }}
-                  className="h-11 flex-1 rounded-xl bg-[#142B3D] text-xs font-semibold text-white"
+                  className="h-11 flex-1 rounded-xl bg-[#252C29] text-xs font-medium text-white"
                 >
                   {t.charging.yesStopNow}
                 </button>

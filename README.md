@@ -46,14 +46,18 @@ The application addresses the core drop-off points in the legacy `11.9%` chargin
 
 | Token | Value |
 |---|---|
-| Primary Green | `#16A36A` |
-| Light Green | `#E7F7EF` |
-| Dark Navy | `#142B3D` |
-| Background | `#F6FAF8` |
-| White | `#FFFFFF` |
-| Secondary Text | `#718096` |
-| Warning | `#F2A43A` |
-| Error | `#E65353` |
+| Background | `#F5F5EF` |
+| Surface | `#FFFFFF` |
+| Primary Forest Green | `#245C43` |
+| Secondary Green | `#3A7959` |
+| Light Green | `#E8F1EA` |
+| Charcoal | `#252C29` |
+| Secondary Text | `#777F78` |
+| Border | `#E5E8E1` |
+| Warning Amber | `#E5A13B` |
+| Critical Red | `#C83F39` |
+| Light Red | `#FFF0EE` |
+| Disabled Grey | `#A2A8A2` |
 
 ---
 
@@ -62,6 +66,7 @@ The application addresses the core drop-off points in the legacy `11.9%` chargin
 - **Framework:** React 19 + TypeScript
 - **Build Tool:** Vite 8
 - **Styling:** Tailwind CSS v4
+- **Map:** `leaflet` + OpenStreetMap raster tiles (`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`, no API key required; station coordinates are illustrative locality demo values)
 - **Icons:** `lucide-react`
 - **PDF Generation:** `jspdf`
 
