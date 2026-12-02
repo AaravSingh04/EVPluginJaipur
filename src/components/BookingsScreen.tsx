@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Calendar } from 'lucide-react';
 import { Booking, Language } from '../types';
 import { Translations } from '../i18n/translations';
-import { localizeLabel } from '../utils/stationHelpers';
+import { isBookingValidAndUnexpired, localizeLabel } from '../utils/stationHelpers';
 import { Portal } from './Portal';
 
 interface BookingsScreenProps {
@@ -34,9 +34,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   }, []);
 
   const filteredBookings = bookings.filter((b) => {
+    const isActuallyExpired = b.status === 'active' && !isBookingValidAndUnexpired(b, now);
     if (activeSubTab === 'upcoming') return b.status === 'upcoming';
-    if (activeSubTab === 'active') return b.status === 'active';
-    return b.status === 'completed' || b.status === 'cancelled' || b.status === 'expired';
+    if (activeSubTab === 'active') return b.status === 'active' && !isActuallyExpired;
+    return (
+      b.status === 'completed' ||
+      b.status === 'cancelled' ||
+      b.status === 'expired' ||
+      isActuallyExpired
+    );
   });
 
   const formatCountdown = (expiresAt: number) => {
@@ -121,7 +127,13 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         </div>
       ) : (
         <div className="space-y-2.5">
-          {filteredBookings.map((booking) => (
+          {filteredBookings.map((booking) => {
+            const isExpiredNow =
+              booking.status === 'expired' ||
+              (booking.status === 'active' && !isBookingValidAndUnexpired(booking, now));
+            const displayStatus: Booking['status'] = isExpiredNow ? 'expired' : booking.status;
+
+            return (
             <div
               key={booking.id}
               className="surface-shadow rounded-2xl border border-[#E5E8E1] bg-white p-4"
@@ -134,7 +146,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   <p className="mt-1 text-xs text-[#777F78] tabular-nums">
                     {booking.scheduledSlotLabel ?? localizeLabel(booking.createdAt, lang)} ·{' '}
                     {booking.connector} ({localizeLabel(booking.bayLabel, lang)})
-                    {booking.status === 'active'
+                    {displayStatus === 'active'
                       ? ` · ${formatCountdown(booking.expiresAtTimestamp)}`
                       : ''}
                   </p>
@@ -146,15 +158,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
                 <span
                   className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${statusBadge(
-                    booking.status
+                    displayStatus
                   )}`}
                 >
-                  {statusText(booking.status)}
+                  {statusText(displayStatus)}
                 </span>
               </div>
 
               <div className="mt-3 flex gap-2">
-                {booking.status === 'active' ? (
+                {displayStatus === 'active' ? (
                   <>
                     <button
                       type="button"
@@ -171,7 +183,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                       {t.bookings.cancelBooking}
                     </button>
                   </>
-                ) : booking.status === 'upcoming' ? (
+                ) : displayStatus === 'upcoming' ? (
                   <>
                     <button
                       type="button"
@@ -199,7 +211,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

@@ -205,7 +205,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <div className="surface-shadow flex items-center justify-between gap-3 rounded-2xl border border-[#E5E8E1] bg-white p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#E8F1EA] text-xs font-semibold text-[#245C43]">
-            {profile.mode === 'fleet' ? 'FL' : 'EV'}
+            {profile.mode === 'fleet_driver' ? 'FD' : profile.mode === 'fleet_manager' ? 'FM' : 'EV'}
           </div>
           <div className="min-w-0">
             <h1 className="truncate text-base font-semibold text-[#252C29]">
@@ -318,27 +318,33 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </div>
           </div>
 
-          <div className="flex h-12 items-center justify-between px-4">
+          <div className="flex flex-col gap-2 px-4 py-3">
             <span className="flex items-center gap-3 text-sm text-[#252C29]">
               <Building2 className="h-4 w-4 text-[#777F78]" />
-              <span>{t.profile.accountModeLabel}</span>
+              <span>{lang === 'hi' ? 'खाता अनुभव (मोड)' : 'Account Experience'}</span>
             </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={profile.mode === 'fleet'}
-              onClick={() => onChangeMode(profile.mode === 'fleet' ? 'personal' : 'fleet')}
-              className={`relative h-6 w-11 rounded-full transition-colors ${
-                profile.mode === 'fleet' ? 'bg-[#245C43]' : 'bg-[#D0D4CB]'
-              }`}
-              aria-label={t.profile.accountModeLabel}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
-                  profile.mode === 'fleet' ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#F5F5EF] p-1">
+              {(
+                [
+                  { id: 'personal', en: 'Personal', hi: 'निजी EV' },
+                  { id: 'fleet_driver', en: 'Fleet Driver', hi: 'फ्लीट ड्राइवर' },
+                  { id: 'fleet_manager', en: 'Fleet Manager', hi: 'फ्लीट मैनेजर' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onChangeMode(m.id)}
+                  className={`h-8 rounded-lg text-[11px] font-semibold transition-colors ${
+                    profile.mode === m.id
+                      ? 'bg-[#245C43] text-white'
+                      : 'text-[#777F78] hover:text-[#252C29]'
+                  }`}
+                >
+                  {lang === 'hi' ? m.hi : m.en}
+                </button>
+              ))}
+            </div>
           </div>
 
           <button
@@ -494,7 +500,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       className="mt-1 h-11 w-full rounded-xl border border-[#E5E8E1] px-3 text-sm tabular-nums"
                     />
                   </div>
-                  {profile.mode === 'fleet' && (
+                  {(profile.mode === 'fleet_driver' || profile.mode === 'fleet_manager') && (
                     <div>
                       <label className="text-xs font-medium text-[#777F78]">
                         {lang === 'hi' ? 'कंपनी का नाम' : 'Fleet Company'}

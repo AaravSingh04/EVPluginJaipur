@@ -391,7 +391,9 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
                   severity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'
                 }`}
               >
-                {t.charging.heatDetectedTitle}
+                {lang === 'hi'
+                  ? 'उच्च परिवेश तापमान सूचना'
+                  : 'High ambient temperature'}
               </span>
               <span
                 className={`font-semibold tabular-nums ${
@@ -403,12 +405,13 @@ export const ChargingDashboard: React.FC<ChargingDashboardProps> = ({
             </div>
             <p className="mt-1 text-[#252C29]">
               {lang === 'hi'
-                ? 'तेज़ गर्मी के कारण चार्जिंग में अधिक समय लग सकता है।'
-                : 'Charging may take longer due to extreme heat.'}
+                ? 'उच्च परिवेश तापमान के कारण चार्जिंग में अधिक समय लग सकता है।'
+                : 'Charging may take longer due to high ambient temperature.'}
             </p>
             <p className="mt-1 font-medium text-[#252C29] tabular-nums">
+              {lang === 'hi' ? 'सामान्य' : 'Normal'}: ~{session.normalEstTotalMin}m →{' '}
               {t.charging.heatAdjustedEstLabel}: ~{session.heatAdjustedEstTotalMin}{' '}
-              {lang === 'hi' ? 'मिनट' : 'minutes'} ({t.common.illustrativeDemo})
+              {lang === 'hi' ? 'मिनट' : 'min'} ({t.common.illustrativeDemo})
             </p>
           </div>
         </div>

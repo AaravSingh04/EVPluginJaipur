@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Building2,
   CreditCard,
   Flashlight,
   Info,
   QrCode,
+  ShieldCheck,
   Smartphone,
+  ThermometerSun,
   WifiOff,
   X,
   Zap,
 } from 'lucide-react';
 import {
+  Booking,
   ChargingBay,
   ChargingStation,
   EdgeCaseType,
@@ -22,22 +26,38 @@ import {
   Vehicle,
 } from '../types';
 import { Translations } from '../i18n/translations';
+import {
+  canStartChargingFromBay,
+  findAlternativeBayInStation,
+  isFleetMode,
+} from '../utils/stationHelpers';
+import {
+  calculateChargingEstimate,
+  ChargingEstimate,
+  DEFAULT_DEMO_VEHICLE,
+} from '../utils/chargingEstimate';
 
 interface CheckoutFlowModalProps {
   station: ChargingStation;
   initialBay: ChargingBay;
+  bookings: Booking[];
   vehicle: Vehicle | null;
   profile: UserProfile;
   userMode: UserMode;
   networkMode: NetworkMode;
+  ambientTempC: number;
   lang: Language;
   t: Translations;
   onClose: () => void;
+  onBrowseAlternatives: () => void;
   onConfirmStart: (params: {
     bay: ChargingBay;
     paymentMethodEn: string;
     paymentMethodHi: string;
     includePass: boolean;
+    startSocPct: number;
+    targetSocPct: number;
+    estimate: ChargingEstimate;
   }) => void;
   onTriggerEdgeCase: (edgeCase: EdgeCaseType, station?: ChargingStation) => void;
   onSwitchNetworkOnline: () => void;
@@ -46,36 +66,92 @@ interface CheckoutFlowModalProps {
 export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
   station,
   initialBay,
+  bookings,
   vehicle,
   profile,
   userMode,
   networkMode,
+  ambientTempC,
   lang,
   t,
   onClose,
+  onBrowseAlternatives,
   onConfirmStart,
   onTriggerEdgeCase,
   onSwitchNetworkOnline,
 }) => {
+  const isFleet = isFleetMode(userMode);
   const [step, setStep] = useState<'scan' | 'confirm' | 'connecting'>('scan');
-  const [activeBay, setActiveBay] = useState<ChargingBay>(initialBay);
+  const [activeBayId, setActiveBayId] = useState<string>(initialBay.id);
   const [flashOn, setFlashOn] = useState(false);
   const [showManualInput, setShowManualInput] = useState(false);
   const [manualCode, setManualCode] = useState(initialBay.chargerCode);
   const [scanError, setScanError] = useState('');
+  const [confirmError, setConfirmError] = useState('');
   const [paymentSubmittedLock, setPaymentSubmittedLock] = useState(false);
+
+  const [startSocPct, setStartSocPct] = useState<number>(32);
+  const [targetSocPct, setTargetSocPct] = useState<number>(80);
+
   const [paymentMethod, setPaymentMethod] = useState<
     'upi_generic' | 'upi_gpay' | 'upi_phonepe' | 'upi_paytm' | 'saved_card' | 'fleet_billing'
-  >(userMode === 'fleet' ? 'fleet_billing' : profile.preferredPayment);
+  >(isFleet ? 'fleet_billing' : profile.preferredPayment === 'fleet_billing' ? 'upi_gpay' : profile.preferredPayment);
 
-  const capacityKwh = vehicle?.batteryCapacityKwh ?? 40;
-  const estimatedSessionKwh = Math.max(12, Math.min(30, +(capacityKwh * 0.45).toFixed(1)));
-  const energySubtotal = +(estimatedSessionKwh * activeBay.pricePerKwh).toFixed(2);
-  const gstAmount = activeBay.pricePerKwh === 0 ? 0 : +(energySubtotal * 0.05).toFixed(2);
-  const estimatedTotal = +(energySubtotal + gstAmount).toFixed(2);
+  // Always resolve against the latest live station bays
+  const activeBay = useMemo(
+    () => station.bays.find((b) => b.id === activeBayId) ?? initialBay,
+    [station.bays, activeBayId, initialBay]
+  );
+
+  const bayValidation = useMemo(
+    () => canStartChargingFromBay(station, activeBay, bookings),
+    [station, activeBay, bookings]
+  );
+
+  const alternativeBay = useMemo(
+    () => findAlternativeBayInStation(station, activeBay.id, bookings),
+    [station, activeBay.id, bookings]
+  );
+
+  const estimate = useMemo(
+    () =>
+      calculateChargingEstimate({
+        bay: activeBay,
+        vehicle,
+        startSocPct,
+        targetSocPct,
+        ambientTempC,
+      }),
+    [activeBay, vehicle, startSocPct, targetSocPct, ambientTempC]
+  );
+
+  const getValidationErrorText = (
+    reason: 'ok' | 'reserved_by_user' | 'occupied' | 'offline' | 'reservation_expired',
+    bayLabel: string
+  ) => {
+    if (reason === 'offline') {
+      return lang === 'hi'
+        ? `${bayLabel} अभी ऑफलाइन है। कृपया कोई अन्य उपलब्ध बे चुनें।`
+        : `${bayLabel} is currently offline. Please select another available bay.`;
+    }
+    if (reason === 'reservation_expired') {
+      return lang === 'hi'
+        ? `${bayLabel} की बुकिंग की समय-सीमा समाप्त हो गई है। कृपया नया खाली बे चुनें।`
+        : `Your reservation for ${bayLabel} has expired. Please select an available bay.`;
+    }
+    return lang === 'hi'
+      ? `${bayLabel} अभी व्यस्त (Occupied) है। सीधे चार्जिंग केवल खाली बे या सक्रिय बुकिंग पर उपलब्ध है।`
+      : `${bayLabel} is currently occupied. Direct charging is only allowed on an available bay or active reservation.`;
+  };
 
   const handleQrScanned = () => {
+    const check = canStartChargingFromBay(station, activeBay, bookings);
+    if (!check.allowed) {
+      setScanError(getValidationErrorText(check.reason, activeBay.label));
+      return;
+    }
     setScanError('');
+    setConfirmError('');
     setStep('confirm');
   };
 
@@ -87,8 +163,15 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
       setScanError(t.checkout.scanFailedRetry);
       return;
     }
-    setActiveBay(found);
+    const check = canStartChargingFromBay(station, found, bookings);
+    if (!check.allowed) {
+      setActiveBayId(found.id);
+      setScanError(getValidationErrorText(check.reason, found.label));
+      return;
+    }
+    setActiveBayId(found.id);
     setScanError('');
+    setConfirmError('');
     setStep('confirm');
   };
 
@@ -99,8 +182,8 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
     switch (paymentMethod) {
       case 'fleet_billing':
         return {
-          en: `Fleet • ${profile.fleetCompanyName}`,
-          hi: `फ्लीट • ${profile.fleetCompanyName}`,
+          en: `Company Billing • ${profile.fleetCompanyName}`,
+          hi: `कंपनी बिलिंग • ${profile.fleetCompanyName}`,
         };
       case 'upi_generic':
         return { en: 'UPI • Direct App', hi: 'UPI • डायरेक्ट ऐप' };
@@ -117,10 +200,20 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
 
   const handleStartSession = () => {
     if (paymentSubmittedLock) return;
+
+    // Revalidate bay availability immediately before confirming payment
+    const latestCheck = canStartChargingFromBay(station, activeBay, bookings);
+    if (!latestCheck.allowed) {
+      setConfirmError(getValidationErrorText(latestCheck.reason, activeBay.label));
+      return;
+    }
+
     if (networkMode === 'offline' && paymentMethod !== 'fleet_billing' && activeBay.pricePerKwh > 0) {
       onTriggerEdgeCase('internet_unavailable', station);
       return;
     }
+
+    setConfirmError('');
     setPaymentSubmittedLock(true);
     setStep('connecting');
     const labels = getPaymentLabels();
@@ -130,8 +223,19 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
         paymentMethodEn: labels.en,
         paymentMethodHi: labels.hi,
         includePass: false,
+        startSocPct: estimate.startSocPct,
+        targetSocPct: estimate.targetSocPct,
+        estimate,
       });
     }, 850);
+  };
+
+  const handleSwitchToAlternativeBay = () => {
+    if (!alternativeBay) return;
+    setActiveBayId(alternativeBay.id);
+    setManualCode(alternativeBay.chargerCode);
+    setScanError('');
+    setConfirmError('');
   };
 
   return (
@@ -169,10 +273,14 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
           </div>
 
           <div className="my-auto flex flex-col items-center py-6 text-center">
+            <div className="mb-3 rounded-full bg-white/10 px-3 py-1 text-[11px] text-white/85">
+              {lang === 'hi' ? station.nameHi : station.nameEn} · {activeBay.label}
+            </div>
+
             <button
               type="button"
               onClick={handleQrScanned}
-              className={`relative flex h-60 w-60 flex-col items-center justify-center rounded-3xl border border-dashed transition-all active:scale-95 ${
+              className={`relative flex h-56 w-56 flex-col items-center justify-center rounded-3xl border border-dashed transition-all active:scale-95 ${
                 flashOn ? 'border-[#E8F1EA] bg-white/12' : 'border-[#E8F1EA]/55 bg-white/[0.05]'
               }`}
               aria-label={t.checkout.scanDemoBtn}
@@ -188,18 +296,31 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
               </span>
             </button>
 
-            <p className="mt-5 text-sm font-medium text-white/90">{t.checkout.scanFramePrompt}</p>
+            <p className="mt-4 text-sm font-medium text-white/90">{t.checkout.scanFramePrompt}</p>
 
             {scanError && (
-              <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#C83F39]/25 px-3 py-2 text-xs text-white">
-                <span>{scanError}</span>
-                <button
-                  type="button"
-                  onClick={() => setScanError('')}
-                  className="font-semibold underline"
-                >
-                  {t.common.retry}
-                </button>
+              <div className="mt-3 w-full rounded-xl bg-[#C83F39]/25 p-3 text-left text-xs text-white">
+                <p>{scanError}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {alternativeBay && (
+                    <button
+                      type="button"
+                      onClick={handleSwitchToAlternativeBay}
+                      className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[#245C43]"
+                    >
+                      {lang === 'hi'
+                        ? `${alternativeBay.label} चुनें`
+                        : `Switch to ${alternativeBay.label}`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onBrowseAlternatives}
+                    className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white"
+                  >
+                    {lang === 'hi' ? 'अन्य हब देखें' : 'Explore nearby hubs'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -208,25 +329,34 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
             {showManualInput && (
               <div className="space-y-2 rounded-2xl bg-white p-3.5 text-[#252C29]">
                 <div className="flex flex-wrap gap-1.5">
-                  {station.bays
-                    .filter((b) => b.status !== 'offline')
-                    .map((bay) => (
+                  {station.bays.map((bay) => {
+                    const check = canStartChargingFromBay(station, bay, bookings);
+                    return (
                       <button
                         key={bay.id}
                         type="button"
                         onClick={() => {
-                          setActiveBay(bay);
+                          setActiveBayId(bay.id);
                           setManualCode(bay.chargerCode);
+                          setScanError('');
                         }}
                         className={`h-8 rounded-lg px-2.5 text-xs font-medium ${
                           activeBay.id === bay.id
                             ? 'bg-[#245C43] text-white'
-                            : 'bg-[#F5F5EF] text-[#252C29]'
+                            : check.allowed
+                              ? 'bg-[#F5F5EF] text-[#252C29]'
+                              : 'bg-[#FFF0EE] text-[#C83F39]'
                         }`}
                       >
-                        {bay.label}
+                        {bay.label}{' '}
+                        {!check.allowed
+                          ? bay.status === 'offline'
+                            ? `(${t.common.offline})`
+                            : `(${t.common.occupied})`
+                          : ''}
                       </button>
-                    ))}
+                    );
+                  })}
                 </div>
                 <div className="flex gap-2">
                   <input
@@ -283,14 +413,47 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
             </button>
           </div>
 
+          {/* Honest Simulated Payment Disclosure */}
           <div className="mb-3 flex items-start gap-2 rounded-xl bg-[#E8F1EA] p-3 text-[11px] text-[#245C43]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               {lang === 'hi'
-                ? 'डेमो भुगतान प्रवाह — कोई लाइव पेमेंट गेटवे जुड़ा नहीं है।'
-                : 'Demo payment flow — no live payment gateway connected.'}
+                ? 'सिम्युलेटेड डेमो भुगतान प्रवाह — कोई लाइव पेमेंट गेटवे जुड़ा नहीं है और कोई वास्तविक धनराशि नहीं काटी जाती। नीचे दिखाया गया कुल एक अनुमान है।'
+                : 'Simulated payment flow — no live payment gateway connected and no real money is collected. Totals below are estimates.'}
             </span>
           </div>
+
+          {/* Revalidation Error if bay became occupied / offline */}
+          {(confirmError || !bayValidation.allowed) && (
+            <div className="mb-3 rounded-xl border border-[#C83F39]/30 bg-[#FFF0EE] p-3 text-xs text-[#252C29]">
+              <div className="flex items-center gap-1.5 font-semibold text-[#C83F39]">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>
+                  {confirmError || getValidationErrorText(bayValidation.reason, activeBay.label)}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {alternativeBay && (
+                  <button
+                    type="button"
+                    onClick={handleSwitchToAlternativeBay}
+                    className="rounded-lg bg-[#245C43] px-3 py-1.5 text-[11px] font-semibold text-white"
+                  >
+                    {lang === 'hi'
+                      ? `${alternativeBay.label} पर स्विच करें`
+                      : `Switch to ${alternativeBay.label}`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onBrowseAlternatives}
+                  className="rounded-lg border border-[#E5E8E1] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#252C29]"
+                >
+                  {lang === 'hi' ? 'अन्य हब देखें' : 'Find nearby hubs'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {networkMode !== 'online' && (
             <div className="mb-3 rounded-xl border border-[#C83F39]/30 bg-[#FFF0EE] p-3 text-xs text-[#C83F39]">
@@ -300,22 +463,92 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
                   {t.checkout.basementOfflineLock}
                 </span>
                 <button type="button" onClick={onSwitchNetworkOnline} className="underline">
-                  4G
+                  {lang === 'hi' ? '4G सिम्युलेट करें' : 'Simulate 4G'}
                 </button>
               </div>
               <p className="mt-1 text-[11px] text-[#252C29]">{t.checkout.basementOfflineGuide}</p>
             </div>
           )}
 
-          {/* Unified Summary Card (Charger + Rate + Total) */}
+          {/* Adjustable Battery Target SoC% */}
+          <div className="mb-3 rounded-2xl border border-[#E5E8E1] bg-white p-3.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#252C29]">
+                {lang === 'hi' ? 'बैटरी चार्ज लक्ष्य समायोजित करें' : 'Adjust Charging Target'}
+              </span>
+              <span className="font-semibold text-[#245C43] tabular-nums">
+                {estimate.startSocPct}% → {estimate.targetSocPct}%
+              </span>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-2 gap-3 tabular-nums">
+              <div>
+                <div className="flex justify-between text-[11px] text-[#777F78]">
+                  <span>{lang === 'hi' ? 'शुरुआती %' : 'Start SoC'}</span>
+                  <span>{estimate.startSocPct}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={85}
+                  step={1}
+                  value={startSocPct}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setStartSocPct(val);
+                    if (targetSocPct < val + 5) setTargetSocPct(Math.min(100, val + 5));
+                  }}
+                  className="mt-1 w-full accent-[#245C43]"
+                  aria-label={lang === 'hi' ? 'शुरुआती बैटरी %' : 'Starting battery percentage'}
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px] text-[#777F78]">
+                  <span>{lang === 'hi' ? 'लक्ष्य %' : 'Target SoC'}</span>
+                  <span>{estimate.targetSocPct}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={Math.min(100, estimate.startSocPct + 5)}
+                  max={100}
+                  step={1}
+                  value={targetSocPct}
+                  onChange={(e) => setTargetSocPct(Number(e.target.value))}
+                  className="mt-1 w-full accent-[#245C43]"
+                  aria-label={lang === 'hi' ? 'लक्ष्य बैटरी %' : 'Target battery percentage'}
+                />
+              </div>
+            </div>
+
+            <div className="mt-2 text-[11px] text-[#777F78]">
+              {estimate.isDefaultVehicleAssumed
+                ? lang === 'hi'
+                  ? `कोई वाहन चयनित नहीं — ${DEFAULT_DEMO_VEHICLE.nameHi} के आधार पर अनुमान`
+                  : `No vehicle configured — using ${DEFAULT_DEMO_VEHICLE.nameEn}`
+                : lang === 'hi'
+                  ? `चयनित वाहन: ${vehicle?.name} (${estimate.batteryCapacityKwh} kWh · अधिकतम ${estimate.vehicleMaxPowerKw} kW)`
+                  : `Vehicle: ${vehicle?.name} (${estimate.batteryCapacityKwh} kWh · max ${estimate.vehicleMaxPowerKw} kW)`}
+            </div>
+          </div>
+
+          {/* Unified Summary Card (Charger + Rate + Estimate Breakdown) */}
           <div className="rounded-2xl border border-[#E5E8E1] bg-white p-4 text-xs tabular-nums">
             <div className="text-[11px] text-[#777F78]">
               {lang === 'hi' ? station.nameHi : station.nameEn}
             </div>
-            <div className="mt-1 flex items-center justify-between gap-2 pb-3 border-b border-[#E5E8E1]">
-              <span className="text-sm font-semibold text-[#252C29]">
-                {activeBay.label} · {activeBay.connector} ({activeBay.powerKw} kW)
-              </span>
+            <div className="mt-1 flex items-center justify-between gap-2 border-b border-[#E5E8E1] pb-3">
+              <div>
+                <span className="text-sm font-semibold text-[#252C29]">
+                  {activeBay.label} · {activeBay.connector} ({activeBay.powerKw} kW)
+                </span>
+                {estimate.effectivePowerKw < activeBay.powerKw && (
+                  <div className="text-[11px] text-[#777F78]">
+                    {lang === 'hi'
+                      ? `वाहन सीमा: अधिकतम ${estimate.effectivePowerKw} kW`
+                      : `Vehicle intake limit: ${estimate.effectivePowerKw} kW max`}
+                  </div>
+                )}
+              </div>
               <span className="font-medium text-[#245C43]">
                 {activeBay.pricePerKwh === 0
                   ? lang === 'hi'
@@ -325,20 +558,51 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
               </span>
             </div>
 
-            <div className="mt-3 flex justify-between text-[#777F78]">
-              <span>
-                {t.checkout.estEnergy} (~{estimatedSessionKwh} kWh)
-              </span>
-              <span className="text-[#252C29]">₹{energySubtotal.toFixed(2)}</span>
+            <div className="mt-3 space-y-1.5">
+              <div className="flex justify-between text-[#777F78]">
+                <span>
+                  {t.checkout.estEnergy} (~{estimate.energyKwh.toFixed(2)} kWh)
+                </span>
+                <span className="text-[#252C29]">₹{estimate.energyCostInr.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-[#777F78]">
+                <span>{lang === 'hi' ? 'सामान्य अनुमानित समय' : 'Normal est. duration'}</span>
+                <span className="text-[#252C29]">
+                  ~{estimate.normalDurationMin} {lang === 'hi' ? 'मिनट' : 'min'}
+                </span>
+              </div>
+              {estimate.isHeatThrottled && (
+                <div className="flex justify-between text-[#C83F39]">
+                  <span>
+                    {lang === 'hi'
+                      ? `गर्मी-समायोजित समय (${ambientTempC}°C)`
+                      : `Heat-adjusted duration (${ambientTempC}°C)`}
+                  </span>
+                  <span className="font-semibold">
+                    ~{estimate.heatAdjustedDurationMin} {lang === 'hi' ? 'मिनट' : 'min'} (+
+                    {estimate.extraHeatMinutes}m)
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between text-[#777F78]">
+                <span>{lang === 'hi' ? 'प्लेटफ़ॉर्म / सेवा शुल्क' : 'Platform / Service fee'}</span>
+                <span className="text-[#245C43]">₹{estimate.serviceFeeInr.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-[#777F78]">
+                <span>{t.checkout.taxesGst}</span>
+                <span className="text-[#252C29]">₹{estimate.gstInr.toFixed(2)}</span>
+              </div>
             </div>
-            <div className="mt-1.5 flex justify-between text-[#777F78]">
-              <span>{t.checkout.taxesGst}</span>
-              <span className="text-[#252C29]">₹{gstAmount.toFixed(2)}</span>
-            </div>
+
             <div className="mt-3 flex items-baseline justify-between border-t border-[#E5E8E1] pt-3">
-              <span className="text-sm font-medium text-[#252C29]">{t.checkout.estTotal}</span>
+              <div>
+                <span className="text-sm font-medium text-[#252C29]">{t.checkout.estTotal}</span>
+                <div className="text-[10px] text-[#777F78]">
+                  {lang === 'hi' ? 'अनुमानित राशि (अंतिम बिल kWh अनुसार)' : 'Estimated amount (billed by kWh)'}
+                </div>
+              </div>
               <span className="text-xl font-semibold text-[#245C43]">
-                ₹{estimatedTotal.toFixed(2)}
+                ₹{estimate.estimatedTotalInr.toFixed(2)}
               </span>
             </div>
           </div>
@@ -346,20 +610,31 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
           {/* Payment Options */}
           {activeBay.pricePerKwh > 0 && (
             <div className="mt-3 divide-y divide-[#E5E8E1] overflow-hidden rounded-2xl border border-[#E5E8E1] bg-white">
-              {userMode === 'fleet' && (
+              {isFleet && (
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('fleet_billing')}
-                  className={`flex h-11 w-full items-center justify-between px-4 text-left text-xs ${
-                    paymentMethod === 'fleet_billing' ? 'bg-[#E8F1EA]/55 font-semibold' : ''
+                  className={`flex w-full items-center justify-between px-4 py-3 text-left text-xs ${
+                    paymentMethod === 'fleet_billing' ? 'bg-[#E8F1EA]/65 font-semibold' : ''
                   }`}
                 >
-                  <span className="flex items-center gap-2 text-[#252C29]">
+                  <span className="flex items-center gap-2.5 text-[#252C29]">
                     <Building2 className="h-4 w-4 text-[#245C43]" />
-                    <span>{t.checkout.fleetCompanyBilling}</span>
+                    <span>
+                      <span className="block">
+                        {lang === 'hi'
+                          ? `कंपनी बिलिंग • ${profile.fleetCompanyName}`
+                          : `Company Billing • ${profile.fleetCompanyName}`}
+                      </span>
+                      <span className="text-[10px] font-normal text-[#777F78]">
+                        {lang === 'hi'
+                          ? `ड्राइवर ID: ${profile.fleetDriverId} • कोई व्यक्तिगत वॉलेट आवश्यक नहीं`
+                          : `Driver ID: ${profile.fleetDriverId} • No personal wallet reload needed`}
+                      </span>
+                    </span>
                   </span>
                   <span
-                    className={`h-4 w-4 rounded-full border ${
+                    className={`h-4 w-4 shrink-0 rounded-full border ${
                       paymentMethod === 'fleet_billing'
                         ? 'border-[5px] border-[#245C43]'
                         : 'border-[#A2A8A2]'
@@ -368,47 +643,100 @@ export const CheckoutFlowModal: React.FC<CheckoutFlowModalProps> = ({
                 </button>
               )}
 
-              {[
-                { id: 'upi_gpay', label: t.checkout.upiGpay, icon: Smartphone },
-                { id: 'upi_phonepe', label: t.checkout.upiPhonepe, icon: Smartphone },
-                { id: 'upi_paytm', label: t.checkout.upiPaytm, icon: Smartphone },
-                { id: 'upi_generic', label: t.checkout.upiGeneric, icon: Smartphone },
-                { id: 'saved_card', label: t.checkout.savedCard, icon: CreditCard },
-              ].map((pm) => {
-                const Icon = pm.icon;
-                const active = paymentMethod === pm.id;
-                return (
-                  <button
-                    key={pm.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(pm.id as typeof paymentMethod)}
-                    className={`flex h-11 w-full items-center justify-between px-4 text-left text-xs ${
-                      active ? 'bg-[#E8F1EA]/55 font-semibold' : ''
+              {(!isFleet || profile.allowPersonalPaymentFallback) &&
+                [
+                  { id: 'upi_gpay', label: t.checkout.upiGpay, icon: Smartphone },
+                  { id: 'upi_phonepe', label: t.checkout.upiPhonepe, icon: Smartphone },
+                  { id: 'upi_paytm', label: t.checkout.upiPaytm, icon: Smartphone },
+                  { id: 'upi_generic', label: t.checkout.upiGeneric, icon: Smartphone },
+                  { id: 'saved_card', label: t.checkout.savedCard, icon: CreditCard },
+                ].map((pm) => {
+                  const Icon = pm.icon;
+                  const active = paymentMethod === pm.id;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(pm.id as typeof paymentMethod)}
+                      className={`flex h-11 w-full items-center justify-between px-4 text-left text-xs ${
+                        active ? 'bg-[#E8F1EA]/55 font-semibold' : ''
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 text-[#252C29]">
+                        <Icon className="h-4 w-4 text-[#245C43]" />
+                        <span>{pm.label}</span>
+                      </span>
+                      <span
+                        className={`h-4 w-4 rounded-full border ${
+                          active ? 'border-[5px] border-[#245C43]' : 'border-[#A2A8A2]'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+
+              {isFleet && !profile.allowPersonalPaymentFallback && (
+                <div className="flex items-center gap-2 bg-[#F5F5EF]/70 px-4 py-2.5 text-[11px] text-[#777F78]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#245C43]" />
+                  <span>
+                    {lang === 'hi'
+                      ? 'फ्लीट नीति के अनुसार कंपनी बिलिंग डिफ़ॉल्ट है। व्यक्तिगत UPI/कार्ड विकल्प प्रबंधन द्वारा बंद है।'
+                      : 'Company billing is active by fleet policy. Personal UPI/card fallback is disabled by manager.'}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Pre-payment Heat Advisory right above Confirmation Button */}
+          {estimate.isHeatThrottled && (
+            <div
+              className={`mt-3 rounded-2xl border p-3.5 text-xs ${
+                estimate.heatSeverity === 'high_red'
+                  ? 'border-[#C83F39]/35 bg-[#FFF0EE]'
+                  : 'border-[#E5A13B]/40 bg-[#E5A13B]/12'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <ThermometerSun
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${
+                    estimate.heatSeverity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div
+                    className={`font-semibold ${
+                      estimate.heatSeverity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'
                     }`}
                   >
-                    <span className="flex items-center gap-2 text-[#252C29]">
-                      <Icon className="h-4 w-4 text-[#245C43]" />
-                      <span>{pm.label}</span>
-                    </span>
-                    <span
-                      className={`h-4 w-4 rounded-full border ${
-                        active ? 'border-[5px] border-[#245C43]' : 'border-[#A2A8A2]'
-                      }`}
-                    />
-                  </button>
-                );
-              })}
+                    {lang === 'hi'
+                      ? `उच्च परिवेश तापमान (${ambientTempC}°C) — चार्जिंग में अधिक समय लग सकता है`
+                      : `High ambient temperature (${ambientTempC}°C) — Charging may take longer`}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#252C29]">
+                    {lang === 'hi'
+                      ? `सामान्य समय: ~${estimate.normalDurationMin} मिनट → गर्मी-समायोजित अनुमान: ~${estimate.heatAdjustedDurationMin} मिनट। उच्च परिवेश तापमान चार्जिंग गति को कम कर सकता है (उदाहरणात्मक डेमो अनुमान)।`
+                      : `Normal: ~${estimate.normalDurationMin} min → Heat-adjusted: ~${estimate.heatAdjustedDurationMin} min. High ambient temperatures may reduce charging speed (illustrative prototype assumption).`}
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
           <button
             type="button"
-            disabled={paymentSubmittedLock}
+            disabled={paymentSubmittedLock || !bayValidation.allowed}
             onClick={handleStartSession}
-            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#245C43] text-sm font-medium text-white transition-colors active:scale-[0.99] hover:bg-[#3A7959] disabled:opacity-60"
+            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#245C43] text-sm font-medium text-white transition-colors active:scale-[0.99] hover:bg-[#3A7959] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Zap className="h-4 w-4" />
-            <span>{t.checkout.payAndStart}</span>
+            <span>
+              {isFleet && paymentMethod === 'fleet_billing' && activeBay.pricePerKwh > 0
+                ? lang === 'hi'
+                  ? 'कंपनी बिलिंग से चार्ज शुरू करें (डेमो)'
+                  : 'Confirm Company Billing & Start (Demo)'
+                : t.checkout.payAndStart}
+            </span>
           </button>
 
           <div className="mt-3 flex justify-center gap-4 text-[11px] text-[#777F78]">

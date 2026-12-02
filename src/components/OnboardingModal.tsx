@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Check,
-  Info,
-  Mail,
-  ShieldCheck,
-  Smartphone,
-  Zap,
-} from 'lucide-react';
+import { Building2, Check, Info, Mail, ShieldCheck, Smartphone, User, Users, Zap } from 'lucide-react';
 import { Language, UserMode } from '../types';
 import { Translations } from '../i18n/translations';
 import { WelcomeEvHeroIllustration } from './EvIllustrations';
@@ -17,12 +10,13 @@ interface OnboardingModalProps {
   initialMode: UserMode;
   onlyAuthStep?: boolean;
   t: Translations;
-  onCompleteGuest: () => void;
+  onCompleteGuest: (mode: UserMode) => void;
   onCompleteAuth: (params: {
     name: string;
     email: string;
     phone: string;
     authProvider: 'google_demo' | 'phone';
+    mode: UserMode;
   }) => void;
   onClose?: () => void;
 }
@@ -30,12 +24,14 @@ interface OnboardingModalProps {
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   lang,
   onChangeLang,
+  initialMode,
   onlyAuthStep = false,
   t,
   onCompleteGuest,
   onCompleteAuth,
   onClose,
 }) => {
+  const [selectedMode, setSelectedMode] = useState<UserMode>(initialMode);
   const [step, setStep] = useState<'welcome' | 'auth'>(onlyAuthStep ? 'auth' : 'welcome');
   const [authTab, setAuthTab] = useState<'google' | 'phone'>('google');
   const [email, setEmail] = useState('aarav.mathur@gmail.com');
@@ -66,6 +62,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       email: cleaned,
       phone,
       authProvider: 'google_demo',
+      mode: selectedMode,
     });
   };
 
@@ -80,6 +77,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       email: email.trim(),
       phone,
       authProvider: 'phone',
+      mode: selectedMode,
     });
   };
 
@@ -137,14 +135,74 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <WelcomeEvHeroIllustration className="w-full max-w-[300px]" />
             </div>
 
-            <h1 className="mt-5 text-2xl font-semibold tracking-tight text-[#252C29]">
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[#252C29]">
               {t.onboarding.welcomeTitle}
             </h1>
-            <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-[#777F78]">
+            <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-[#777F78]">
               {t.onboarding.welcomeSub}
             </p>
 
-            <div className="mt-6 space-y-2.5">
+            {/* User Role / Mode Selector */}
+            <div className="mt-4 text-left">
+              <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#777F78] uppercase">
+                {lang === 'hi' ? 'अपना अनुभव चुनें' : 'Select your experience'}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    {
+                      id: 'personal',
+                      labelEn: 'Personal EV',
+                      labelHi: 'निजी EV',
+                      subEn: 'Owner',
+                      subHi: 'मालिक',
+                      icon: User,
+                    },
+                    {
+                      id: 'fleet_driver',
+                      labelEn: 'Fleet Driver',
+                      labelHi: 'फ्लीट ड्राइवर',
+                      subEn: 'Cab / Fleet',
+                      subHi: 'कैब / फ्लीट',
+                      icon: Building2,
+                    },
+                    {
+                      id: 'fleet_manager',
+                      labelEn: 'Fleet Manager',
+                      labelHi: 'फ्लीट मैनेजर',
+                      subEn: 'Ops & Billing',
+                      subHi: 'प्रबंधन',
+                      icon: Users,
+                    },
+                  ] as const
+                ).map((role) => {
+                  const Icon = role.icon;
+                  const active = selectedMode === role.id;
+                  return (
+                    <button
+                      key={role.id}
+                      type="button"
+                      onClick={() => setSelectedMode(role.id)}
+                      className={`flex flex-col items-center rounded-2xl border p-2.5 text-center transition-all ${
+                        active
+                          ? 'border-[#245C43] bg-[#E8F1EA] text-[#245C43] ring-1 ring-[#245C43]/20'
+                          : 'border-[#E5E8E1] bg-[#F5F5EF]/60 text-[#252C29] hover:bg-[#F5F5EF]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span className="mt-1 text-[11px] font-semibold leading-tight">
+                        {lang === 'hi' ? role.labelHi : role.labelEn}
+                      </span>
+                      <span className="mt-0.5 text-[10px] text-[#777F78]">
+                        {lang === 'hi' ? role.subHi : role.subEn}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -159,7 +217,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
               <button
                 type="button"
-                onClick={onCompleteGuest}
+                onClick={() => onCompleteGuest(selectedMode)}
                 className="flex h-12 w-full items-center justify-center rounded-2xl border border-[#E5E8E1] bg-[#F5F5EF] text-sm font-semibold text-[#252C29] transition-all active:scale-[0.99] hover:bg-[#E8F1EA]"
               >
                 {t.onboarding.exploreAsGuest}
@@ -362,7 +420,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               )}
               <button
                 type="button"
-                onClick={onCompleteGuest}
+                onClick={() => onCompleteGuest(selectedMode)}
                 className="font-medium text-[#252C29] underline"
               >
                 {t.onboarding.exploreAsGuest}

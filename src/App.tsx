@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   Calendar,
   Map as MapIcon,
   User,
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import {
   ActiveSession,
+  AmenityKey,
   AppNotification,
   Booking,
   ChargingBay,
@@ -27,13 +29,22 @@ import {
   VEHICLE_PRESETS,
 } from './data/stations';
 import { TRANSLATIONS } from './i18n/translations';
-import { getHeatFactor } from './utils/stationHelpers';
+import {
+  canStartChargingFromBay,
+  findNearestAvailableStationAndBay,
+  getHeatFactor,
+  isBookingValidAndUnexpired,
+  isFleetMode,
+} from './utils/stationHelpers';
+import { ChargingEstimate } from './utils/chargingEstimate';
 import { ExploreScreen } from './components/ExploreScreen';
 import { StationDetailScreen } from './components/StationDetailScreen';
 import { CheckoutFlowModal } from './components/CheckoutFlowModal';
 import { ChargingDashboard } from './components/ChargingDashboard';
 import { BookingsScreen } from './components/BookingsScreen';
 import { ProfileScreen } from './components/ProfileScreen';
+import { FleetDriverScreen } from './components/FleetDriverScreen';
+import { FleetManagerDashboard } from './components/FleetManagerDashboard';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ErrorRecoveryModal } from './components/ErrorRecoveryModal';
 import { UxCaseStudyModal } from './components/UxCaseStudyModal';
@@ -59,6 +70,7 @@ const DEFAULT_PROFILE: UserProfile = {
   mode: 'personal',
   fleetCompanyName: 'PinkCity EV Cabs',
   fleetDriverId: 'JPR-FL-209',
+  allowPersonalPaymentFallback: false,
   selectedVehicleId: null,
   preferredPayment: 'upi_gpay',
   savedStationIds: [],
@@ -77,16 +89,28 @@ function loadInitialState(): Partial<PersistedState> {
 export function App() {
   const initial = useMemo(() => loadInitialState(), []);
 
+  const rawInitialMode = (initial.profile as { mode?: string } | undefined)?.mode;
+  const normalizedInitialMode: UserMode =
+    rawInitialMode === 'fleet'
+      ? 'fleet_driver'
+      : rawInitialMode === 'fleet_driver' || rawInitialMode === 'fleet_manager'
+        ? rawInitialMode
+        : 'personal';
+
   const [lang, setLang] = useState<Language>(initial.lang ?? 'en');
-  const [activeTab, setActiveTab] = useState<NavTab>('explore');
+  const [activeTab, setActiveTab] = useState<NavTab>(
+    normalizedInitialMode === 'personal' ? 'explore' : 'fleet'
+  );
   const [stations, setStations] = useState<ChargingStation[]>(JAIPUR_STATIONS);
   const [detailStationId, setDetailStationId] = useState<string | null>(null);
   const [ambientTempC, setAmbientTempC] = useState<number>(44);
   const [networkMode, setNetworkMode] = useState<NetworkMode>('online');
+  const [presetExploreAmenities, setPresetExploreAmenities] = useState<AmenityKey[] | null>(null);
 
   const [profile, setProfile] = useState<UserProfile>({
     ...DEFAULT_PROFILE,
     ...(initial.profile ?? {}),
+    mode: normalizedInitialMode,
   });
   const [userVehicles, setUserVehicles] = useState<Vehicle[]>(initial.userVehicles ?? []);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(!(initial.hasOnboarded ?? false));
@@ -135,16 +159,29 @@ export function App() {
     }
   }, [lang, showOnboarding, profile, userVehicles, bookings, receipts, activeSession]);
 
-  const selectedVehicle = useMemo(
-    () => userVehicles.find((v) => v.id === profile.selectedVehicleId) ?? userVehicles[0] ?? null,
-    [userVehicles, profile.selectedVehicleId]
+  const fleetVehicles = useMemo(
+    () => VEHICLE_PRESETS.filter((v) => v.isFleetModel),
+    []
   );
 
-  // Live station & bay availability synchronized with active bookings and active charging session
+  const selectedVehicle = useMemo(() => {
+    const fromUser =
+      userVehicles.find((v) => v.id === profile.selectedVehicleId) ?? userVehicles[0] ?? null;
+    if (fromUser) return fromUser;
+    if (profile.mode === 'fleet_driver') {
+      return (
+        fleetVehicles.find((v) => v.id === profile.selectedVehicleId) ?? fleetVehicles[0] ?? null
+      );
+    }
+    return null;
+  }, [userVehicles, profile.selectedVehicleId, profile.mode, fleetVehicles]);
+
+  // Live station & bay availability synchronized with active unexpired bookings and active charging session
   const liveStations = useMemo(() => {
+    const now = Date.now();
     const activeBookingBays = new Set(
       bookings
-        .filter((b) => b.status === 'active')
+        .filter((b) => isBookingValidAndUnexpired(b, now))
         .map((b) => `${b.stationId}::${b.bayId}`)
     );
     const activeChargingKey =
@@ -279,7 +316,7 @@ export function App() {
         customerEmail: profile.isAuthenticated
           ? profile.email || `+91 ${profile.phone}`
           : 'Guest session',
-        fleetCompanyName: profile.mode === 'fleet' ? profile.fleetCompanyName : undefined,
+        fleetCompanyName: isFleetMode(profile.mode) ? profile.fleetCompanyName : undefined,
         mode: profile.mode,
         status: 'completed',
       };
@@ -300,6 +337,14 @@ export function App() {
     bay: ChargingBay,
     slotOption: { mode: 'now' | 'upcoming'; slotLabel?: string }
   ) => {
+    if (bay.status === 'offline' || station.status === 'offline') {
+      showToast(
+        lang === 'hi'
+          ? 'ऑफलाइन बे पर बुकिंग नहीं की जा सकती।'
+          : 'Offline bays cannot be reserved.'
+      );
+      return;
+    }
     requireAuthThen(() => {
       const estCost = +(bay.pricePerKwh * 20).toFixed(2);
       const newBooking: Booking = {
@@ -336,6 +381,23 @@ export function App() {
   };
 
   const handleOpenCheckout = (station: ChargingStation, bay: ChargingBay) => {
+    const check = canStartChargingFromBay(station, bay, bookings);
+    if (!check.allowed) {
+      showToast(
+        check.reason === 'offline'
+          ? lang === 'hi'
+            ? `${bay.label} ऑफलाइन है। कृपया दूसरा बे चुनें।`
+            : `${bay.label} is offline. Please choose another bay.`
+          : check.reason === 'reservation_expired'
+            ? lang === 'hi'
+              ? 'आपकी बुकिंग समाप्त हो गई है। कृपया उपलब्ध बे चुनें।'
+              : 'Reservation expired. Please select an available bay.'
+            : lang === 'hi'
+              ? `${bay.label} अभी व्यस्त है। कृपया उपलब्ध बे चुनें।`
+              : `${bay.label} is currently occupied. Please select an available bay.`
+      );
+      return;
+    }
     requireAuthThen(() => {
       setCheckoutTarget({ station, bay });
     });
@@ -345,50 +407,61 @@ export function App() {
     bay,
     paymentMethodEn,
     paymentMethodHi,
+    startSocPct,
+    targetSocPct,
+    estimate,
   }: {
     bay: ChargingBay;
     paymentMethodEn: string;
     paymentMethodHi: string;
     includePass: boolean;
+    startSocPct: number;
+    targetSocPct: number;
+    estimate: ChargingEstimate;
   }) => {
     if (!checkoutTarget) return;
-    const { station } = checkoutTarget;
-    const vehicleCap = selectedVehicle?.batteryCapacityKwh ?? 40;
-    const vehicleMaxDc = selectedVehicle?.maxDcKw ?? 60;
-    const vehicleLabel = selectedVehicle?.name ?? (lang === 'hi' ? 'आपकी EV' : 'Your EV');
-    const ratedKw = Math.min(bay.powerKw, vehicleMaxDc);
-    const { throttleRatio } = getHeatFactor(ambientTempC);
-    const startSoc = 32;
-    const targetSoc = 80;
-    const kwhNeeded = ((targetSoc - startSoc) / 100) * vehicleCap;
-    const normalEstMin = Math.max(10, Math.round((kwhNeeded / ratedKw) * 60));
-    const heatAdjustedEstMin = Math.max(normalEstMin, Math.round(normalEstMin / throttleRatio));
+    const latestStation =
+      liveStations.find((s) => s.id === checkoutTarget.station.id) ?? checkoutTarget.station;
+    const latestBay = latestStation.bays.find((b) => b.id === bay.id) ?? bay;
+    const check = canStartChargingFromBay(latestStation, latestBay, bookings);
+    if (!check.allowed) {
+      showToast(
+        lang === 'hi'
+          ? `${latestBay.label} अब उपलब्ध नहीं है। कृपया दूसरा बे चुनें।`
+          : `${latestBay.label} is no longer available. Please select another bay.`
+      );
+      return;
+    }
+
+    const vehicleLabel =
+      selectedVehicle?.name ??
+      (lang === 'hi' ? 'अनुमानित डिफ़ॉल्ट EV' : 'Illustrative Default EV');
 
     const newSession: ActiveSession = {
       id: `sess-${Date.now()}`,
-      stationId: station.id,
-      stationNameEn: station.nameEn,
-      stationNameHi: station.nameHi,
-      bayId: bay.id,
-      bayLabel: bay.label,
+      stationId: latestStation.id,
+      stationNameEn: latestStation.nameEn,
+      stationNameHi: latestStation.nameHi,
+      bayId: latestBay.id,
+      bayLabel: latestBay.label,
       vehicleName: vehicleLabel,
-      connector: bay.connector,
+      connector: latestBay.connector,
       paymentMethodLabelEn: paymentMethodEn,
       paymentMethodLabelHi: paymentMethodHi,
-      tariffPerKwh: bay.pricePerKwh,
-      serviceFeeInr: 0,
-      gstRate: 0.05,
-      startSocPct: startSoc,
-      currentSocPct: startSoc,
-      targetSocPct: targetSoc,
-      batteryCapacityKwh: vehicleCap,
+      tariffPerKwh: latestBay.pricePerKwh,
+      serviceFeeInr: estimate.serviceFeeInr,
+      gstRate: estimate.gstRate,
+      startSocPct,
+      currentSocPct: startSocPct,
+      targetSocPct,
+      batteryCapacityKwh: estimate.batteryCapacityKwh,
       energyDeliveredKwh: 0.1,
-      ratedPowerKw: ratedKw,
-      currentPowerKw: +(ratedKw * throttleRatio).toFixed(1),
+      ratedPowerKw: estimate.effectivePowerKw,
+      currentPowerKw: estimate.heatAdjustedPowerKw,
       ambientTempC,
       elapsedSeconds: 1,
-      normalEstTotalMin: normalEstMin,
-      heatAdjustedEstTotalMin: heatAdjustedEstMin,
+      normalEstTotalMin: estimate.normalDurationMin,
+      heatAdjustedEstTotalMin: estimate.heatAdjustedDurationMin,
       status: 'charging',
       startedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       lastUpdatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -398,7 +471,7 @@ export function App() {
 
     setBookings((prev) =>
       prev.map((b) =>
-        b.stationId === station.id && b.bayId === bay.id && b.status === 'active'
+        b.stationId === latestStation.id && b.bayId === latestBay.id && b.status === 'active'
           ? { ...b, status: 'completed' }
           : b
       )
@@ -424,19 +497,30 @@ export function App() {
   };
 
   const handleTriggerQuickScan = () => {
-    const firstFreeStation =
-      liveStations.find((s) => s.status === 'verified_available') ?? liveStations[0];
-    const firstFreeBay =
-      firstFreeStation.bays.find((b) => b.status === 'available') ?? firstFreeStation.bays[0];
-    handleOpenCheckout(firstFreeStation, firstFreeBay);
+    const match = findNearestAvailableStationAndBay(
+      liveStations,
+      undefined,
+      selectedVehicle?.connector
+    );
+    if (!match) {
+      setDetailStationId(null);
+      setActiveTab('explore');
+      showToast(
+        lang === 'hi'
+          ? 'अभी कोई खाली चार्जर उपलब्ध नहीं है। एक्सप्लोर में नजदीकी विकल्प देखें।'
+          : 'No available charger found right now. Showing nearby alternatives in Explore.'
+      );
+      return;
+    }
+    handleOpenCheckout(match.station, match.bay);
   };
 
   const handleEdgeCasePrimary = (ec: EdgeCaseType) => {
-    const nearestVerified =
-      liveStations.find(
-        (s) =>
-          s.status === 'verified_available' && s.id !== activeEdgeCase?.station?.id
-      ) ?? liveStations[0];
+    const nearestMatch = findNearestAvailableStationAndBay(
+      liveStations,
+      activeEdgeCase?.station?.id,
+      selectedVehicle?.connector
+    );
 
     switch (ec) {
       case 'petrol_blocking':
@@ -448,18 +532,38 @@ export function App() {
           );
         }
         setActiveEdgeCase(null);
-        setDetailStationId(nearestVerified.id);
+        setDetailStationId(nearestMatch?.station.id ?? null);
         setActiveTab('explore');
         showToast(
           lang === 'hi'
-            ? 'गार्ड को अलर्ट भेजा गया व बुकिंग ₹0 शुल्क पर रद्द हुई।'
-            : 'Security alerted & hold released with ₹0 penalty.'
+            ? 'डेमो रिपोर्ट दर्ज हुई व होल्ड ₹0 शुल्क पर रद्द किया गया।'
+            : 'Demo report logged & hold released with ₹0 penalty (simulated).'
         );
         break;
 
       case 'occupied_on_arrival':
       case 'charger_broken':
       case 'incorrect_availability':
+        if (ec === 'charger_broken' && activeEdgeCase?.station) {
+          // Mark the affected bay offline in demo state so it cannot be selected
+          const targetSt = activeEdgeCase.station;
+          const targetBay = targetSt.bays.find((b) => b.status === 'available') ?? targetSt.bays[0];
+          setStations((prev) =>
+            prev.map((s) => {
+              if (s.id !== targetSt.id) return s;
+              const updatedBays = s.bays.map((b) =>
+                b.id === targetBay?.id ? { ...b, status: 'offline' as const } : b
+              );
+              const anyFree = updatedBays.some((b) => b.status === 'available');
+              return {
+                ...s,
+                bays: updatedBays,
+                status: anyFree ? s.status : 'offline',
+                lastVerifiedMinutesAgo: 0,
+              };
+            })
+          );
+        }
         if (ec === 'incorrect_availability' && activeEdgeCase?.station) {
           setStations((prev) =>
             prev.map((s) =>
@@ -470,19 +574,35 @@ export function App() {
           );
         }
         setActiveEdgeCase(null);
-        setDetailStationId(nearestVerified.id);
+        setDetailStationId(nearestMatch?.station.id ?? null);
         setActiveTab('explore');
         showToast(
-          lang === 'hi'
-            ? `सबसे नज़दीकी खाली हब: ${nearestVerified.nameHi}`
-            : `Routed to nearest verified hub: ${nearestVerified.nameEn}`
+          ec === 'incorrect_availability'
+            ? lang === 'hi'
+              ? 'डेमो स्थिति में उपलब्धता सुधार रिपोर्ट दर्ज की गई।'
+              : 'Availability mismatch recorded in demo state.'
+            : ec === 'charger_broken'
+              ? lang === 'hi'
+                ? 'डेमो में चार्जर बे ऑफलाइन चिह्नित किया गया।'
+                : 'Affected bay marked offline in demo state.'
+              : nearestMatch
+                ? lang === 'hi'
+                  ? `नजदीकी उपलब्ध हब: ${nearestMatch.station.nameHi}`
+                  : `Showing available hub: ${nearestMatch.station.nameEn}`
+                : lang === 'hi'
+                  ? 'एक्सप्लोर में विकल्प देखें।'
+                  : 'Showing alternatives in Explore.'
         );
         break;
 
       case 'internet_unavailable':
         setNetworkMode('online');
         setActiveEdgeCase(null);
-        showToast(lang === 'hi' ? 'नेटवर्क वापस जुड़ गया है।' : '4G connectivity restored.');
+        showToast(
+          lang === 'hi'
+            ? 'डेमो परीक्षण के लिए ऑनलाइन नेटवर्क सिम्युलेट किया गया।'
+            : 'Simulated online 4G mode enabled for demo.'
+        );
         break;
 
       case 'charging_interrupted':
@@ -502,7 +622,7 @@ export function App() {
           );
         }
         setActiveEdgeCase(null);
-        setDetailStationId(nearestVerified.id);
+        setDetailStationId(nearestMatch?.station.id ?? null);
         setActiveTab('explore');
         break;
 
@@ -510,8 +630,8 @@ export function App() {
         setActiveEdgeCase(null);
         showToast(
           lang === 'hi'
-            ? 'समाधान लागू किया गया — अब आप जारी रख सकते हैं।'
-            : 'Recovery step applied — ready to continue.'
+            ? 'डेमो रिकवरी चरण लागू किया गया।'
+            : 'Simulated recovery step applied.'
         );
     }
   };
@@ -519,8 +639,14 @@ export function App() {
   const handleEdgeCaseSecondary = (ec: EdgeCaseType) => {
     setActiveEdgeCase(null);
     if (ec === 'heat_slowdown') {
+      setPresetExploreAmenities(['shade', 'ac_lounge']);
       setDetailStationId(null);
       setActiveTab('explore');
+      showToast(
+        lang === 'hi'
+          ? 'छाया और AC लाउंज वाले हब फ़िल्टर किए गए।'
+          : 'Filtered Explore to shaded & AC-equipped hubs.'
+      );
     }
   };
 
@@ -537,8 +663,10 @@ export function App() {
     setProfile((prev) => ({
       ...prev,
       mode,
-      preferredPayment: mode === 'fleet' ? 'fleet_billing' : 'upi_gpay',
+      preferredPayment: isFleetMode(mode) ? 'fleet_billing' : 'upi_gpay',
     }));
+    setDetailStationId(null);
+    setActiveTab(mode === 'personal' ? 'explore' : 'fleet');
   };
 
   const handleAddVehicle = (vehicle: Vehicle, setAsPreferred: boolean) => {
@@ -568,12 +696,35 @@ export function App() {
     id: NavTab;
     label: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  }[] = [
-    { id: 'explore', label: t.nav.explore, icon: MapIcon },
-    { id: 'bookings', label: t.nav.bookings, icon: Calendar },
-    { id: 'charging', label: t.nav.charging, icon: Zap },
-    { id: 'profile', label: t.nav.profile, icon: User },
-  ];
+  }[] =
+    profile.mode === 'fleet_manager'
+      ? [
+          {
+            id: 'fleet',
+            label: lang === 'hi' ? 'फ्लीट डैशबोर्ड' : 'Fleet Ops',
+            icon: Building2,
+          },
+          { id: 'explore', label: t.nav.explore, icon: MapIcon },
+          { id: 'profile', label: t.nav.profile, icon: User },
+        ]
+      : profile.mode === 'fleet_driver'
+        ? [
+            {
+              id: 'fleet',
+              label: lang === 'hi' ? 'फ्लीट हब' : 'Fleet Hub',
+              icon: Building2,
+            },
+            { id: 'explore', label: t.nav.explore, icon: MapIcon },
+            { id: 'bookings', label: t.nav.bookings, icon: Calendar },
+            { id: 'charging', label: t.nav.charging, icon: Zap },
+            { id: 'profile', label: t.nav.profile, icon: User },
+          ]
+        : [
+            { id: 'explore', label: t.nav.explore, icon: MapIcon },
+            { id: 'bookings', label: t.nav.bookings, icon: Calendar },
+            { id: 'charging', label: t.nav.charging, icon: Zap },
+            { id: 'profile', label: t.nav.profile, icon: User },
+          ];
 
   const isChargingLive =
     activeSession?.status === 'charging' || activeSession?.status === 'paused';
@@ -683,10 +834,17 @@ export function App() {
             </span>
             <button
               type="button"
-              onClick={() => setNetworkMode('online')}
+              onClick={() => {
+                setNetworkMode('online');
+                showToast(
+                  lang === 'hi'
+                    ? 'डेमो परीक्षण के लिए ऑनलाइन नेटवर्क सिम्युलेट किया गया।'
+                    : 'Simulated online 4G mode enabled.'
+                );
+              }}
               className="font-semibold underline"
             >
-              {lang === 'hi' ? '4G रीसेट' : 'Restore 4G'}
+              {lang === 'hi' ? '4G सिम्युलेट करें' : 'Simulate 4G'}
             </button>
           </div>
         </div>
@@ -704,14 +862,46 @@ export function App() {
         {detailStation ? (
           <StationDetailScreen
             station={detailStation}
+            allStations={liveStations}
+            bookings={bookings}
+            vehicle={selectedVehicle}
+            ambientTempC={ambientTempC}
             lang={lang}
             t={t}
             isSaved={profile.savedStationIds.includes(detailStation.id)}
             onToggleSave={toggleSaveStation}
             onBack={() => setDetailStationId(null)}
+            onSelectStation={(st) => setDetailStationId(st.id)}
             onStartCharging={handleOpenCheckout}
             onReserveBay={handleReserveBay}
             onTriggerEdgeCase={(ec, st) => setActiveEdgeCase({ type: ec, station: st })}
+          />
+        ) : activeTab === 'fleet' && profile.mode === 'fleet_manager' ? (
+          <FleetManagerDashboard
+            profile={profile}
+            liveSession={activeSession}
+            sessionReceipts={receipts}
+            lang={lang}
+            onTogglePersonalFallback={(allowed) =>
+              setProfile((prev) => ({ ...prev, allowPersonalPaymentFallback: allowed }))
+            }
+            onOpenExplore={() => setActiveTab('explore')}
+          />
+        ) : activeTab === 'fleet' && profile.mode === 'fleet_driver' ? (
+          <FleetDriverScreen
+            profile={profile}
+            stations={liveStations}
+            assignedVehicle={selectedVehicle}
+            fleetVehicles={fleetVehicles}
+            receipts={receipts}
+            lang={lang}
+            t={t}
+            onSelectVehicle={(vehicleId) =>
+              setProfile((prev) => ({ ...prev, selectedVehicleId: vehicleId }))
+            }
+            onTriggerQuickScan={handleTriggerQuickScan}
+            onOpenStation={(st) => setDetailStationId(st.id)}
+            onOpenExplore={() => setActiveTab('explore')}
           />
         ) : activeTab === 'explore' ? (
           <ExploreScreen
@@ -720,6 +910,10 @@ export function App() {
             lang={lang}
             t={t}
             userMode={profile.mode}
+            ambientTempC={ambientTempC}
+            networkMode={networkMode}
+            presetAmenities={presetExploreAmenities}
+            onClearPresetAmenities={() => setPresetExploreAmenities(null)}
             onOpenStation={(st) => setDetailStationId(st.id)}
             onMarkNotificationsRead={() =>
               setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
@@ -739,8 +933,28 @@ export function App() {
               );
             }}
             onStartFromBooking={(bk) => {
-              const st = liveStations.find((s) => s.id === bk.stationId) ?? liveStations[0];
-              const bay = st.bays.find((b) => b.id === bk.bayId) ?? st.bays[0];
+              if (!isBookingValidAndUnexpired(bk)) {
+                setBookings((prev) =>
+                  prev.map((b) => (b.id === bk.id ? { ...b, status: 'expired' } : b))
+                );
+                showToast(
+                  lang === 'hi'
+                    ? 'बुकिंग की समय-सीमा समाप्त हो गई है। कृपया नया खाली बे चुनें।'
+                    : 'Reservation expired. Please select an available bay.'
+                );
+                return;
+              }
+              const st = liveStations.find((s) => s.id === bk.stationId);
+              const bay = st?.bays.find((b) => b.id === bk.bayId);
+              if (!st || !bay) {
+                setActiveTab('explore');
+                showToast(
+                  lang === 'hi'
+                    ? 'स्टेशन उपलब्ध नहीं है। कृपया एक्सप्लोर से चुनें।'
+                    : 'Station not found. Please select from Explore.'
+                );
+                return;
+              }
               handleOpenCheckout(st, bay);
             }}
             onViewStationById={(stationId) => setDetailStationId(stationId)}
@@ -803,7 +1017,15 @@ export function App() {
         className="fixed right-0 bottom-0 left-0 z-[450] border-t border-[#E5E8E1] bg-white/95 pb-safe backdrop-blur-sm md:hidden"
         aria-label="Mobile navigation"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4">
+        <div
+          className={`mx-auto grid max-w-md ${
+            navItems.length === 3
+              ? 'grid-cols-3'
+              : navItems.length === 5
+                ? 'grid-cols-5'
+                : 'grid-cols-4'
+          }`}
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id && !detailStation;
@@ -846,15 +1068,18 @@ export function App() {
           onChangeLang={setLang}
           initialMode={profile.mode}
           t={t}
-          onCompleteGuest={() => {
+          onCompleteGuest={(mode) => {
             setProfile((prev) => ({
               ...prev,
               isAuthenticated: false,
               authProvider: 'guest',
+              mode,
+              preferredPayment: isFleetMode(mode) ? 'fleet_billing' : 'upi_gpay',
             }));
+            setActiveTab(mode === 'personal' ? 'explore' : 'fleet');
             setShowOnboarding(false);
           }}
-          onCompleteAuth={({ name, email, phone, authProvider }) => {
+          onCompleteAuth={({ name, email, phone, authProvider, mode }) => {
             setProfile((prev) => ({
               ...prev,
               isAuthenticated: true,
@@ -862,7 +1087,10 @@ export function App() {
               name,
               email,
               phone,
+              mode,
+              preferredPayment: isFleetMode(mode) ? 'fleet_billing' : 'upi_gpay',
             }));
+            setActiveTab(mode === 'personal' ? 'explore' : 'fleet');
             setShowOnboarding(false);
           }}
         />
@@ -878,7 +1106,7 @@ export function App() {
           t={t}
           onClose={() => setAuthPromptMode({ open: false })}
           onCompleteGuest={() => setAuthPromptMode({ open: false })}
-          onCompleteAuth={({ name, email, phone, authProvider }) => {
+          onCompleteAuth={({ name, email, phone, authProvider, mode }) => {
             setProfile((prev) => ({
               ...prev,
               isAuthenticated: true,
@@ -886,6 +1114,8 @@ export function App() {
               name,
               email,
               phone,
+              mode,
+              preferredPayment: isFleetMode(mode) ? 'fleet_billing' : 'upi_gpay',
             }));
             const pending = authPromptMode.pendingAction;
             setAuthPromptMode({ open: false });
@@ -897,15 +1127,24 @@ export function App() {
       {/* Direct QR Scanner & Demo Payment Flow */}
       {checkoutTarget && (
         <CheckoutFlowModal
-          station={checkoutTarget.station}
+          station={
+            liveStations.find((s) => s.id === checkoutTarget.station.id) ?? checkoutTarget.station
+          }
           initialBay={checkoutTarget.bay}
+          bookings={bookings}
           vehicle={selectedVehicle}
           profile={profile}
           userMode={profile.mode}
           networkMode={networkMode}
+          ambientTempC={ambientTempC}
           lang={lang}
           t={t}
           onClose={() => setCheckoutTarget(null)}
+          onBrowseAlternatives={() => {
+            setCheckoutTarget(null);
+            setDetailStationId(null);
+            setActiveTab('explore');
+          }}
           onConfirmStart={handleConfirmStartCharging}
           onTriggerEdgeCase={(ec, st) => setActiveEdgeCase({ type: ec, station: st })}
           onSwitchNetworkOnline={() => setNetworkMode('online')}

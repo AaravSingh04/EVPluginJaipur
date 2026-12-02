@@ -1,6 +1,6 @@
 export type Language = 'en' | 'hi';
-export type UserMode = 'personal' | 'fleet';
-export type NavTab = 'explore' | 'bookings' | 'charging' | 'profile';
+export type UserMode = 'personal' | 'fleet_driver' | 'fleet_manager';
+export type NavTab = 'explore' | 'bookings' | 'charging' | 'fleet' | 'profile';
 export type NetworkMode = 'online' | 'basement_weak' | 'offline';
 
 export type StationStatus = 'verified_available' | 'limited_predicted' | 'occupied' | 'offline';
@@ -175,6 +175,7 @@ export interface UserProfile {
   mode: UserMode;
   fleetCompanyName: string;
   fleetDriverId: string;
+  allowPersonalPaymentFallback: boolean;
   selectedVehicleId: string | null;
   preferredPayment: 'upi_generic' | 'upi_gpay' | 'upi_phonepe' | 'upi_paytm' | 'saved_card' | 'fleet_billing';
   savedStationIds: string[];

@@ -1,4 +1,4 @@
-import { ChargingStation, Language, StationStatus } from '../types';
+import { Booking, ChargingBay, ChargingStation, ConnectorType, Language, StationStatus, UserMode } from '../types';
 
 export const THEME_COLORS = {
   bg: '#F5F5EF',
@@ -120,4 +120,88 @@ export function localizeLabel(text: string, lang: Language): string {
     .replace(/\bBay\b/g, 'बे')
     .replace('PM', 'शाम')
     .replace('AM', 'सुबह');
+}
+
+export function isFleetMode(mode: UserMode): boolean {
+  return mode === 'fleet_driver' || mode === 'fleet_manager';
+}
+
+export function isBookingValidAndUnexpired(booking: Booking, now: number = Date.now()): boolean {
+  if (booking.status === 'expired' || booking.status === 'cancelled' || booking.status === 'completed') {
+    return false;
+  }
+  if (booking.status === 'active') {
+    return booking.expiresAtTimestamp > now;
+  }
+  return false;
+}
+
+export function canStartChargingFromBay(
+  station: ChargingStation,
+  bay: ChargingBay,
+  bookings: Booking[],
+  now: number = Date.now()
+): {
+  allowed: boolean;
+  reason: 'ok' | 'reserved_by_user' | 'occupied' | 'offline' | 'reservation_expired';
+  activeBooking?: Booking;
+} {
+  if (station.status === 'offline' || bay.status === 'offline') {
+    return { allowed: false, reason: 'offline' };
+  }
+
+  const matchingBookings = bookings.filter(
+    (b) => b.stationId === station.id && b.bayId === bay.id
+  );
+  const validBooking = matchingBookings.find((b) => isBookingValidAndUnexpired(b, now));
+
+  if (validBooking) {
+    return { allowed: true, reason: 'reserved_by_user', activeBooking: validBooking };
+  }
+
+  const hasExpiredBookingForBay = matchingBookings.some(
+    (b) => b.status === 'expired' || (b.status === 'active' && b.expiresAtTimestamp <= now)
+  );
+  if (hasExpiredBookingForBay && bay.status === 'occupied') {
+    return { allowed: false, reason: 'reservation_expired' };
+  }
+
+  if (bay.status === 'occupied') {
+    return { allowed: false, reason: 'occupied' };
+  }
+
+  return { allowed: true, reason: 'ok' };
+}
+
+export function findAlternativeBayInStation(
+  station: ChargingStation,
+  excludeBayId: string,
+  bookings: Booking[],
+  now: number = Date.now()
+): ChargingBay | null {
+  return (
+    station.bays.find(
+      (b) => b.id !== excludeBayId && canStartChargingFromBay(station, b, bookings, now).allowed
+    ) ?? null
+  );
+}
+
+export function findNearestAvailableStationAndBay(
+  stations: ChargingStation[],
+  excludeStationId?: string,
+  preferredConnector?: ConnectorType
+): { station: ChargingStation; bay: ChargingBay } | null {
+  const candidates = stations
+    .filter((s) => s.id !== excludeStationId && s.status !== 'offline')
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+
+  for (const st of candidates) {
+    const freeBays = st.bays.filter((b) => b.status === 'available');
+    if (freeBays.length === 0) continue;
+    const preferred = preferredConnector
+      ? freeBays.find((b) => b.connector === preferredConnector)
+      : undefined;
+    return { station: st, bay: preferred ?? freeBays[0] };
+  }
+  return null;
 }

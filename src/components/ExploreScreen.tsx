@@ -1,10 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   ChevronDown,
   Filter,
   MapPin,
   Search,
+  Snowflake,
+  ThermometerSun,
+  Umbrella,
   X,
 } from 'lucide-react';
 import {
@@ -12,17 +15,20 @@ import {
   AppNotification,
   ChargingStation,
   Language,
+  NetworkMode,
   StationFilters,
   UserMode,
 } from '../types';
 import { Translations } from '../i18n/translations';
 import {
   getAvailableBayCount,
+  getHeatFactor,
   getMaxPowerKw,
   getMinPricePerKwh,
   getStatusColor,
+  isFleetMode,
 } from '../utils/stationHelpers';
-import { JaipurMap } from './JaipurMap';
+import { JAIPUR_LOCALITIES, JaipurMap } from './JaipurMap';
 import { Portal } from './Portal';
 
 interface ExploreScreenProps {
@@ -31,6 +37,10 @@ interface ExploreScreenProps {
   lang: Language;
   t: Translations;
   userMode: UserMode;
+  ambientTempC: number;
+  networkMode: NetworkMode;
+  presetAmenities?: AmenityKey[] | null;
+  onClearPresetAmenities?: () => void;
   onOpenStation: (station: ChargingStation) => void;
   onMarkNotificationsRead: () => void;
 }
@@ -53,6 +63,10 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   lang,
   t,
   userMode,
+  ambientTempC,
+  networkMode,
+  presetAmenities,
+  onClearPresetAmenities,
   onOpenStation,
   onMarkNotificationsRead,
 }) => {
@@ -62,6 +76,19 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [selectedStationId, setSelectedStationId] = useState<string | null>(stations[0]?.id ?? null);
+  const [selectedLocalityId, setSelectedLocalityId] = useState<string>('cscheme');
+  const listSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (presetAmenities && presetAmenities.length > 0) {
+      setFilters((f) => ({ ...f, amenities: presetAmenities }));
+      onClearPresetAmenities?.();
+    }
+  }, [presetAmenities, onClearPresetAmenities]);
+
+  const { isHeatThrottled, severity } = getHeatFactor(ambientTempC);
+  const currentLocality =
+    JAIPUR_LOCALITIES.find((l) => l.id === selectedLocalityId) ?? JAIPUR_LOCALITIES[0];
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -150,11 +177,15 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold tracking-tight text-[#252C29]">
-            {userMode === 'fleet' ? t.explore.greetingFleet : t.explore.greetingPersonal}
+            {isFleetMode(userMode) ? t.explore.greetingFleet : t.explore.greetingPersonal}
           </h1>
           <div className="mt-0.5 flex items-center gap-1 text-xs text-[#777F78]">
             <MapPin className="h-3.5 w-3.5 text-[#245C43]" />
-            <span>{t.explore.currentLocation}</span>
+            <span>
+              {lang === 'hi'
+                ? `${currentLocality.labelHi}, जयपुर (डेमो क्षेत्र)`
+                : `${currentLocality.labelEn}, Jaipur (demo locality)`}
+            </span>
           </div>
         </div>
 
@@ -173,6 +204,53 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           )}
         </button>
       </div>
+
+      {/* Compact Jaipur Heat Advisory (Pre-payment awareness without crowding) */}
+      {isHeatThrottled && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+            severity === 'high_red'
+              ? 'border-[#C83F39]/30 bg-[#FFF0EE] text-[#252C29]'
+              : 'border-[#E5A13B]/35 bg-[#E5A13B]/12 text-[#252C29]'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <ThermometerSun
+              className={`h-4 w-4 shrink-0 ${
+                severity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'
+              }`}
+            />
+            <span>
+              <strong className={severity === 'high_red' ? 'text-[#C83F39]' : 'text-[#9B6612]'}>
+                {ambientTempC}°C
+              </strong>{' '}
+              ·{' '}
+              {lang === 'hi'
+                ? 'उच्च तापमान: चार्जिंग में अधिक समय लग सकता है (डेमो अनुमान)'
+                : 'High ambient temp: charging may take longer (demo assumption)'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setFilters((f) => ({
+                ...f,
+                amenities:
+                  f.amenities.includes('shade') && f.amenities.includes('ac_lounge')
+                    ? []
+                    : ['shade', 'ac_lounge'],
+              }))
+            }
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              filters.amenities.includes('shade') && filters.amenities.includes('ac_lounge')
+                ? 'bg-[#245C43] text-white'
+                : 'border border-[#E5E8E1] bg-white text-[#245C43]'
+            }`}
+          >
+            {lang === 'hi' ? 'छाया + AC हब' : 'Shade + AC hubs'}
+          </button>
+        </div>
+      )}
 
       {/* 3. Station Search Bar + More Filters Trigger */}
       <div className="flex items-center gap-2">
@@ -299,6 +377,18 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
         >
           {t.explore.filterShade}
         </button>
+
+        <button
+          type="button"
+          onClick={() => toggleAmenity('ac_lounge')}
+          className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium transition-colors ${
+            filters.amenities.includes('ac_lounge')
+              ? 'bg-[#245C43] text-white'
+              : 'border border-[#E5E8E1] bg-white text-[#252C29]'
+          }`}
+        >
+          {t.explore.filterAc}
+        </button>
       </div>
 
       {/* 5 & 6 & 7. Compact Map (34-42% mobile viewport height) followed directly by Station Cards */}
@@ -310,6 +400,12 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               stations={filteredStations}
               selectedStationId={selectedStationId}
               onSelectStation={(st) => setSelectedStationId(st.id)}
+              networkMode={networkMode}
+              selectedLocalityId={selectedLocalityId}
+              onChangeLocality={setSelectedLocalityId}
+              onFallbackToList={() =>
+                listSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
+              }
               lang={lang}
               t={t}
             />
@@ -317,11 +413,18 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
         </div>
 
         {/* Station Cards Column (Always visible directly below map on mobile, alongside on desktop) */}
-        <div className="space-y-2.5 lg:col-span-6">
+        <div ref={listSectionRef} className="space-y-2.5 lg:col-span-6">
           <div className="flex items-center justify-between px-0.5 pt-1 lg:pt-0">
-            <h2 className="text-sm font-semibold text-[#252C29]">
-              {t.explore.nearbyHubs} ({orderedStations.length})
-            </h2>
+            <div>
+              <h2 className="text-sm font-semibold text-[#252C29]">
+                {t.explore.nearbyHubs} ({orderedStations.length})
+              </h2>
+              <p className="text-[10px] text-[#777F78]">
+                {lang === 'hi'
+                  ? 'उपलब्धता के आँकड़े डेमो प्रोटोटाइप डेटा हैं (वास्तविक टेलीमेट्री नहीं)'
+                  : 'Availability figures are illustrative demo data, not live charger telemetry'}
+              </p>
+            </div>
             {activeFilterCount > 0 && (
               <button
                 type="button"
@@ -376,11 +479,42 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       </div>
 
                       <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${badge.bg} ${badge.text}`}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                          station.status === 'limited_predicted' ? 'border border-dashed ' : ''
+                        }${badge.bg} ${badge.text} ${badge.border}`}
                       >
                         <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
                         <span>{renderStatusLabel(station)}</span>
                       </span>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-[#777F78]">
+                      <span>{t.station.lastUpdated(station.lastVerifiedMinutesAgo)}</span>
+                      {station.status === 'limited_predicted' && station.prediction && (
+                        <span className="rounded-md bg-[#E5A13B]/15 px-1.5 py-0.5 font-medium text-[#9B6612]">
+                          {station.prediction.availableIn15MinPct}% (
+                          {lang === 'hi'
+                            ? station.prediction.confidence === 'high'
+                              ? 'उच्च'
+                              : station.prediction.confidence === 'moderate'
+                                ? 'मध्यम'
+                                : 'कम'
+                            : station.prediction.confidence}
+                          )
+                        </span>
+                      )}
+                      {station.amenities.includes('shade') && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-[#E8F1EA] px-1.5 py-0.5 font-medium text-[#245C43]">
+                          <Umbrella className="h-2.5 w-2.5" />
+                          {t.amenities.shade}
+                        </span>
+                      )}
+                      {station.amenities.includes('ac_lounge') && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-[#F5F5EF] px-1.5 py-0.5 font-medium text-[#252C29]">
+                          <Snowflake className="h-2.5 w-2.5" />
+                          {t.amenities.ac_lounge}
+                        </span>
+                      )}
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E8E1] pt-3">

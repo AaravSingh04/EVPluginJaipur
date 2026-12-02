@@ -23,22 +23,36 @@ import {
 } from 'lucide-react';
 import {
   AmenityKey,
+  Booking,
   ChargingBay,
   ChargingStation,
   EdgeCaseType,
   Language,
+  Vehicle,
 } from '../types';
 import { Translations } from '../i18n/translations';
-import { getAvailableBayCount, getStatusColor } from '../utils/stationHelpers';
+import {
+  canStartChargingFromBay,
+  findAlternativeBayInStation,
+  getAvailableBayCount,
+  getStatusColor,
+} from '../utils/stationHelpers';
+import { calculateChargingEstimate, DEFAULT_DEMO_VEHICLE } from '../utils/chargingEstimate';
 import { Portal } from './Portal';
+import { ThermometerSun, ArrowLeftRight } from 'lucide-react';
 
 interface StationDetailScreenProps {
   station: ChargingStation;
+  allStations: ChargingStation[];
+  bookings: Booking[];
+  vehicle: Vehicle | null;
+  ambientTempC: number;
   lang: Language;
   t: Translations;
   isSaved: boolean;
   onToggleSave: (stationId: string) => void;
   onBack: () => void;
+  onSelectStation: (station: ChargingStation) => void;
   onStartCharging: (station: ChargingStation, bay: ChargingBay) => void;
   onReserveBay: (
     station: ChargingStation,
@@ -50,11 +64,16 @@ interface StationDetailScreenProps {
 
 export const StationDetailScreen: React.FC<StationDetailScreenProps> = ({
   station,
+  allStations,
+  bookings,
+  vehicle,
+  ambientTempC,
   lang,
   t,
   isSaved,
   onToggleSave,
   onBack,
+  onSelectStation,
   onStartCharging,
   onReserveBay,
   onTriggerEdgeCase,
@@ -66,10 +85,39 @@ export const StationDetailScreen: React.FC<StationDetailScreenProps> = ({
   const [reserveSlotMode, setReserveSlotMode] = useState<'now' | 'upcoming'>('now');
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('Today, 06:00 PM');
   const [showDirections, setShowDirections] = useState(false);
+  const [showCompareHubs, setShowCompareHubs] = useState(false);
 
   const selectedBay = station.bays.find((b) => b.id === selectedBayId) ?? station.bays[0];
   const freeCount = getAvailableBayCount(station);
   const statusStyle = getStatusColor(station.status);
+
+  const bayValidation = selectedBay
+    ? canStartChargingFromBay(station, selectedBay, bookings)
+    : { allowed: false, reason: 'offline' as const };
+  const alternativeBay = selectedBay
+    ? findAlternativeBayInStation(station, selectedBay.id, bookings)
+    : null;
+
+  const estimate = selectedBay
+    ? calculateChargingEstimate({
+        bay: selectedBay,
+        vehicle,
+        startSocPct: 32,
+        targetSocPct: 80,
+        ambientTempC,
+      })
+    : null;
+
+  const comparisonHubs = allStations
+    .filter(
+      (s) =>
+        s.id !== station.id &&
+        s.status !== 'offline' &&
+        getAvailableBayCount(s) > 0 &&
+        (s.amenities.includes('shade') || s.amenities.includes('ac_lounge'))
+    )
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, 2);
 
   const timeSlots =
     lang === 'hi'
@@ -201,6 +249,155 @@ export const StationDetailScreen: React.FC<StationDetailScreenProps> = ({
         )}
       </section>
 
+      {/* Pre-Payment Heat Intelligence & Comfort Comparison */}
+      {estimate && (
+        <section
+          className={`surface-shadow rounded-2xl border p-4 ${
+            estimate.heatSeverity === 'high_red'
+              ? 'border-[#C83F39]/30 bg-[#FFF0EE]/60'
+              : estimate.heatSeverity === 'moderate_amber'
+                ? 'border-[#E5A13B]/40 bg-[#E5A13B]/10'
+                : 'border-[#E5E8E1] bg-white'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                  estimate.heatSeverity === 'high_red'
+                    ? 'bg-[#FFF0EE] text-[#C83F39]'
+                    : estimate.heatSeverity === 'moderate_amber'
+                      ? 'bg-[#E5A13B]/20 text-[#9B6612]'
+                      : 'bg-[#E8F1EA] text-[#245C43]'
+                }`}
+              >
+                <ThermometerSun className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-[#252C29]">
+                  {estimate.isHeatThrottled
+                    ? lang === 'hi'
+                      ? `उच्च परिवेश तापमान (${ambientTempC}°C) · चार्जिंग में अधिक समय लग सकता है`
+                      : `High ambient temperature (${ambientTempC}°C) · Charging may take longer`
+                    : lang === 'hi'
+                      ? `परिवेश तापमान: ${ambientTempC}°C (सामान्य चार्जिंग गति)`
+                      : `Ambient temperature: ${ambientTempC}°C (Normal charging speed)`}
+                </div>
+                <div className="text-[11px] text-[#777F78]">
+                  {lang === 'hi'
+                    ? 'उदाहरणात्मक डेमो अनुमान — वास्तविक बैटरी टेलीमेट्री नहीं'
+                    : 'Illustrative prototype assumption — not validated battery telemetry'}
+                </div>
+              </div>
+            </div>
+
+            {comparisonHubs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowCompareHubs((v) => !v)}
+                className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#E5E8E1] bg-white px-2.5 text-[11px] font-medium text-[#245C43] hover:bg-[#E8F1EA]"
+              >
+                <ArrowLeftRight className="h-3 w-3" />
+                <span>{lang === 'hi' ? 'अन्य हब से तुलना करें' : 'Compare hubs'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-white/85 p-3 text-xs tabular-nums">
+            <div>
+              <div className="text-[11px] text-[#777F78]">
+                {lang === 'hi' ? 'सामान्य अनुमानित समय' : 'Normal est. duration'}
+              </div>
+              <div className="mt-0.5 font-semibold text-[#252C29]">
+                ~{estimate.normalDurationMin} {lang === 'hi' ? 'मिनट' : 'min'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[#777F78]">
+                {lang === 'hi' ? 'गर्मी-समायोजित समय' : 'Heat-adjusted duration'}
+              </div>
+              <div
+                className={`mt-0.5 font-semibold ${
+                  estimate.isHeatThrottled ? 'text-[#C83F39]' : 'text-[#245C43]'
+                }`}
+              >
+                ~{estimate.heatAdjustedDurationMin} {lang === 'hi' ? 'मिनट' : 'min'}
+                {estimate.extraHeatMinutes > 0 && (
+                  <span className="ml-1 text-[11px] font-medium">
+                    (+{estimate.extraHeatMinutes}m)
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="col-span-2 border-t border-[#E5E8E1] pt-2 text-[11px] text-[#777F78]">
+              {estimate.isDefaultVehicleAssumed
+                ? lang === 'hi'
+                  ? `डिफ़ॉल्ट डेमो वाहन (${DEFAULT_DEMO_VEHICLE.batteryCapacityKwh} kWh) के आधार पर 32% → 80% अनुमान`
+                  : `Estimate for 32% → 80% using illustrative default EV (${DEFAULT_DEMO_VEHICLE.batteryCapacityKwh} kWh)`
+                : lang === 'hi'
+                  ? `${vehicle?.name} (${estimate.batteryCapacityKwh} kWh) के लिए 32% → 80% अनुमान`
+                  : `Estimate for ${vehicle?.name} (${estimate.batteryCapacityKwh} kWh), 32% → 80%`}
+            </div>
+          </div>
+
+          {/* Comfort & Waiting Amenities Highlight */}
+          <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
+            {(['shade', 'ac_lounge', 'cafe', 'washroom'] as AmenityKey[]).map((key) => {
+              const has = station.amenities.includes(key);
+              return (
+                <span
+                  key={key}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${
+                    has
+                      ? 'bg-[#E8F1EA] text-[#245C43]'
+                      : 'bg-[#F5F5EF] text-[#A2A8A2] line-through'
+                  }`}
+                >
+                  {t.amenities[key]}
+                </span>
+              );
+            })}
+          </div>
+
+          {showCompareHubs && comparisonHubs.length > 0 && (
+            <div className="mt-3 space-y-2 border-t border-[#E5E8E1] pt-3">
+              <div className="text-[11px] font-semibold text-[#252C29]">
+                {lang === 'hi'
+                  ? 'छाया और AC लाउंज वाले नजदीकी उपलब्ध हब:'
+                  : 'Nearby available hubs with shade / AC lounge:'}
+              </div>
+              {comparisonHubs.map((alt) => (
+                <div
+                  key={alt.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E8E1] bg-white p-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-[#252C29]">
+                      {lang === 'hi' ? alt.nameHi : alt.nameEn}
+                    </div>
+                    <div className="text-[11px] text-[#777F78] tabular-nums">
+                      {alt.distanceKm} km · {getAvailableBayCount(alt)}/{alt.bays.length}{' '}
+                      {lang === 'hi' ? 'खाली' : 'free'} ·{' '}
+                      {alt.amenities
+                        .filter((a) => a === 'shade' || a === 'ac_lounge' || a === 'cafe')
+                        .map((a) => t.amenities[a])
+                        .join(', ')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSelectStation(alt)}
+                    className="h-8 shrink-0 rounded-lg bg-[#245C43] px-3 text-[11px] font-medium text-white"
+                  >
+                    {lang === 'hi' ? 'चुनें' : 'Switch'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* 3 & 4. Charger Bays & Connectors */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
@@ -330,6 +527,59 @@ export const StationDetailScreen: React.FC<StationDetailScreenProps> = ({
         )}
       </section>
 
+      {/* Bay Availability Guard Banner */}
+      {selectedBay && !bayValidation.allowed && (
+        <div className="rounded-2xl border border-[#C83F39]/30 bg-[#FFF0EE] p-3.5 text-xs text-[#252C29]">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="font-semibold text-[#C83F39]">
+                {bayValidation.reason === 'offline'
+                  ? lang === 'hi'
+                    ? `${selectedBay.label} ऑफलाइन है`
+                    : `${selectedBay.label} is currently offline`
+                  : bayValidation.reason === 'reservation_expired'
+                    ? lang === 'hi'
+                      ? 'आपकी बुकिंग की समय-सीमा समाप्त हो गई है'
+                      : 'Your reservation for this bay has expired'
+                    : lang === 'hi'
+                      ? `${selectedBay.label} अभी व्यस्त (Occupied) है`
+                      : `${selectedBay.label} is currently occupied`}
+              </div>
+              <p className="mt-0.5 text-[11px] text-[#777F78]">
+                {bayValidation.reason === 'offline'
+                  ? lang === 'hi'
+                    ? 'ऑफलाइन बे पर बुकिंग या चार्जिंग शुरू नहीं की जा सकती।'
+                    : 'Offline bays cannot be booked or used for charging.'
+                  : lang === 'hi'
+                    ? 'सीधे चार्जिंग केवल खाली बे या सक्रिय बुकिंग पर ही संभव है।'
+                    : 'Direct charging is only available on a genuinely free bay or your active reservation.'}
+              </p>
+            </div>
+            {alternativeBay && (
+              <button
+                type="button"
+                onClick={() => setSelectedBayId(alternativeBay.id)}
+                className="h-8 shrink-0 rounded-lg bg-[#245C43] px-2.5 text-[11px] font-medium text-white"
+              >
+                {lang === 'hi' ? `${alternativeBay.label} चुनें` : `Use ${alternativeBay.label}`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {selectedBay && bayValidation.reason === 'reserved_by_user' && (
+        <div className="rounded-2xl border border-[#245C43]/30 bg-[#E8F1EA] p-3 text-xs text-[#245C43]">
+          <strong>
+            {lang === 'hi' ? 'आपकी सक्रिय बुकिंग मान्य है:' : 'Active reservation verified:'}
+          </strong>{' '}
+          {selectedBay.label} —{' '}
+          {lang === 'hi'
+            ? 'आप सीधे चार्जिंग शुरू कर सकते हैं।'
+            : 'You can proceed to start charging.'}
+        </div>
+      )}
+
       {/* Sticky Bottom Action Area (Clear of bottom nav) */}
       <div className="fixed right-0 bottom-[62px] left-0 z-20 border-t border-[#E5E8E1] bg-white/95 px-4 py-3 backdrop-blur-sm md:static md:rounded-2xl md:border md:p-4">
         <div className="mx-auto flex max-w-3xl items-center gap-2.5">
@@ -348,9 +598,9 @@ export const StationDetailScreen: React.FC<StationDetailScreenProps> = ({
 
           <button
             type="button"
-            disabled={!selectedBay || selectedBay.status === 'offline'}
-            onClick={() => selectedBay && onStartCharging(station, selectedBay)}
-            className="inline-flex h-11 flex-[1.5] items-center justify-center gap-2 rounded-xl bg-[#245C43] px-4 text-sm font-medium text-white transition-colors active:scale-[0.99] hover:bg-[#3A7959] disabled:bg-[#A2A8A2]"
+            disabled={!selectedBay || !bayValidation.allowed}
+            onClick={() => selectedBay && bayValidation.allowed && onStartCharging(station, selectedBay)}
+            className="inline-flex h-11 flex-[1.5] items-center justify-center gap-2 rounded-xl bg-[#245C43] px-4 text-sm font-medium text-white transition-colors active:scale-[0.99] hover:bg-[#3A7959] disabled:cursor-not-allowed disabled:bg-[#A2A8A2]"
           >
             <Zap className="h-4 w-4" />
             <span>{t.common.startCharging}</span>
